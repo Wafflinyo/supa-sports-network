@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react'
 import { X, CircleUserRound } from 'lucide-react'
 import { LeagueRecovery, leagueRecoveryEnabled } from './LeagueRecovery.jsx'
+import CommissionerRecovery from './CommissionerRecovery.jsx'
 
 export function AccountDialog({supabase,session,onClose,onAccess,onKeepSignedIn}) {
  const [mode,setMode]=useState('login')
@@ -88,7 +89,7 @@ export function CommissionerCodes({supabase,onAccess}){
  return <section className="panel access-panel"><div className="section-title"><div><small>COMMISSIONER CONTROLS</small><h2>GM ACCESS CODES</h2></div></div><div className="access-content">
   <p>Assign each slot to one team. Before a GM has chosen a name, you can use a temporary label such as “Team Slot 1” to issue their code. Creating or regenerating a code immediately invalidates its old code and removes GM access from every session using it. Their accounts and fantasy teams remain intact.</p>
   <p>New codes are short and easy to type: GM-XXXX-XXXX or COMM-XXXX-XXXX. Existing GM codes still work until you regenerate them.</p><div className="gm-code-row"><strong>COMMISSIONER CODE</strong><p>Make a new short code. Other commissioner sessions will need the new code; your current session stays active.</p><button className="outline-btn" disabled={busy} onClick={regenerateCommissioner}>REGENERATE COMMISSIONER CODE</button></div>
-  {leagueRecoveryEnabled&&<div className="gm-code-row"><strong>GM PASSWORD RECOVERY</strong><p>Account recovery is separate from GM access codes. Verify the GM’s identity through your established private contact channel and refer the request to the designated recovery administrator. Never ask the GM for their password.</p></div>}
+  {leagueRecoveryEnabled&&<CommissionerRecovery supabase={supabase}/>}
   <p>New codes appear once here. Share a team's code privately with its GM; they may share it with their coaches. Each person uses their own account.</p>
   {newCode&&<div className="code-receipt" role="status"><strong>{newCode.team} — new code</strong><code>{newCode.code}</code><button className="outline-btn" onClick={()=>navigator.clipboard.writeText(newCode.code).then(()=>setMessage('Code copied.')).catch(()=>setMessage('Select the code above and copy it.'))}>COPY CODE</button><button className="text-link" onClick={()=>setNewCode(null)}>HIDE CODE</button></div>}
   <div className="gm-code-grid">{rows.map(row=><div key={row.slot} className="gm-code-row"><label htmlFor={`gm-slot-${row.slot}`}>GM SLOT {row.slot}</label><input id={`gm-slot-${row.slot}`} maxLength={80} value={names[row.slot]||''} onChange={e=>setNames({...names,[row.slot]:e.target.value})} placeholder="Team name or temporary slot label"/><span>{row.team?`Code version ${row.version}`:'Inactive — no team assigned'}</span><button className="outline-btn" disabled={busy||(names[row.slot]||'').trim().length<2} onClick={()=>regenerate(row)}>{row.team?'REGENERATE GM CODE':'CREATE GM CODE'}</button></div>)}</div>
