@@ -1,5 +1,5 @@
 import React,{useEffect,useMemo,useRef,useState} from 'react';
-import {Clock3,Star,CheckCircle2} from 'lucide-react';
+import {Clock3,Star,Minus,Plus} from 'lucide-react';
 import {ConferenceMark} from './ConferenceMark.jsx';
 import {PlayerPortrait} from './PlayerPortrait.jsx';
 import {PlayerProfileLink} from './PlayerProfileLink.jsx';
@@ -72,16 +72,16 @@ export default function AllstarNomineeRace({league:l}){
  const closed=close!==null&&now>=close;
  const picks=signed?(remote?.myChoices?.[conference]||[]):[];
  const counts=Object.fromEntries(Object.keys(names).map(c=>[c,signed?(remote?.myChoices?.[c]||[]).length:0]));
- async function toggle(player){
+ async function setVotes(player,voteCount){
   if(!signed||!open||guard.current)return;
   const target=conference;
-  const selected=!picks.includes(player);
-  if(selected&&picks.length>=18)return;
+  const existing=picks.filter(id=>id===player).length;
+  if(!Number.isInteger(voteCount)||voteCount<0||voteCount>2||picks.length-existing+voteCount>18)return;
   const version=generation.current;
   readSequence.current++;
   guard.current=true;setPending(true);setError('');
   try{
-   const r=await l.supabase.rpc('ssl_allstar_vote',{target_season:seasonId,target_conference:target,target_player:player,selected});
+   const r=await l.supabase.rpc('ssl_allstar_set_votes',{target_season:seasonId,target_conference:target,target_player:player,vote_count:voteCount});
    if(version!==generation.current)return;
    if(r.error)throw r.error;
    setRemote(v=>v?{...v,myChoices:{...v.myChoices,[target]:r.data||[]}}:v);
@@ -95,17 +95,17 @@ export default function AllstarNomineeRace({league:l}){
   <div className="ssl-ballot-body">
    <div className="ssl-allstar-status">
     {close!==null?<><strong>{closed?'Voting closed':'Time remaining: '+countdown(close-now)}</strong><span>Closes {dateLabel(remote.closesAt)}</span></>:<><strong>Voting opens automatically after Week 11</strong><span>{released} / {scheduled||'—'} Week 11 games publicly released · 48-hour voting window</span></>}
-    <p>18 votes per conference, per signed-in account. One vote per player, even if they appear in multiple categories. Add or revoke votes freely until the deadline.</p>
+    <p>18 votes per conference, per signed-in account. Up to 2 votes per player across all categories. Add or revoke individual votes freely until the deadline.</p>
     {open&&!signed&&<p>Sign in to cast your votes.</p>}
     {error&&<p className="inline-message" role="status">{error}</p>}
    </div>
    <div className="subnav ssl-allstar-conferences" role="tablist" aria-label="All-Star conferences">{Object.entries(names).map(([id,label])=><button key={id} type="button" role="tab" aria-selected={conference===id} className={conference===id?'active':''} onClick={()=>setConference(id)}><ConferenceMark id={id} size={27}/>{label}{signed&&close!==null&&<small>{counts[id]} / 18 votes</small>}</button>)}</div>
    <div className="subnav ssl-allstar-categories" role="tablist" aria-label="Nominee categories">{categories.map(c=><button type="button" role="tab" key={c.key} aria-selected={category===c.key} className={category===c.key?'active':''} onClick={()=>setCategory(c.key)}>{c.label}</button>)}</div>
    <div className="ssl-allstar-heading"><div><h3>Top {current.limit} · {current.heading}</h3><small>{names[conference]}{close!==null?' · Week 11 nominee snapshot':''}</small></div>{signed&&close!==null&&<strong>{18-picks.length} votes remaining</strong>}</div>
-   <div className="table-scroll"><table className="ssl-stat-table ssl-allstar-table"><thead><tr><th>RANK</th><th>PLAYER</th><th>TEAM</th><th>GP</th><th>{category.toUpperCase()}/G</th>{(open||closed)&&<th>{closed?'VOTES':'YOUR VOTE'}</th>}</tr></thead><tbody>
+   <div className="table-scroll"><table className="ssl-stat-table ssl-allstar-table"><thead><tr><th>RANK</th><th>PLAYER</th><th>TEAM</th><th>GP</th><th>{category.toUpperCase()}/G</th>{(open||closed)&&<th>{closed?'VOTES':'YOUR VOTES'}</th>}</tr></thead><tbody>
    {rows.map(row=>{
-    const p=players.get(Number(row.player)),chosen=picks.includes(Number(row.player));
-    return <tr key={row.player}><td className="roster-number">{row.rank}</td><td><PlayerProfileLink player={p} className="portrait-label"><PlayerPortrait player={p} size={38}/><strong>{p?.name||'Player '+row.player}</strong></PlayerProfileLink></td><td>{row.teamName}</td><td>{row.gamesPlayed}</td><td><strong>{Number(row.average).toFixed(2)}</strong></td>{closed?<td>{remote.totals?.[conference+':'+row.player]||0}</td>:open?<td>{signed?<button type="button" className={chosen?'outline-btn ssl-allstar-selected':'outline-btn'} disabled={pending||(!chosen&&picks.length>=18)} aria-pressed={chosen} onClick={()=>toggle(Number(row.player))}>{chosen?<><CheckCircle2 size={15}/> Revoke</>:'Vote'}</button>:'—'}</td>:null}</tr>;
+    const p=players.get(Number(row.player)),chosen=picks.filter(id=>id===Number(row.player)).length;
+    return <tr key={row.player}><td className="roster-number">{row.rank}</td><td><PlayerProfileLink player={p} className="portrait-label"><PlayerPortrait player={p} size={38}/><strong>{p?.name||'Player '+row.player}</strong></PlayerProfileLink></td><td>{row.teamName}</td><td>{row.gamesPlayed}</td><td><strong>{Number(row.average).toFixed(2)}</strong></td>{closed?<td>{remote.totals?.[conference+':'+row.player]||0}</td>:open?<td>{signed?<div className="ssl-allstar-vote-stepper"><button type="button" className="outline-btn" aria-label={'Remove one vote from '+(p?.name||row.player)} disabled={pending||chosen===0} onClick={()=>setVotes(Number(row.player),chosen-1)}><Minus size={15}/></button><strong className={chosen?'ssl-allstar-selected':''} aria-live="polite">{chosen} / 2</strong><button type="button" className="outline-btn" aria-label={'Add one vote to '+(p?.name||row.player)} disabled={pending||chosen>=2||picks.length>=18} onClick={()=>setVotes(Number(row.player),chosen+1)}><Plus size={15}/></button></div>:'—'}</td>:null}</tr>;
    })}
    </tbody></table>{!rows.length&&<p className="ssl-allstar-empty">No players in this category have played at least 7 publicly released regular-season games yet.</p>}</div>
   </div>
