@@ -126,7 +126,7 @@ begin
 end $$;
 
 create function league_private.ssl_allstar_state_trigger()
-returns trigger language plpgsql set search_path='' as $$
+returns trigger language plpgsql security definer set search_path='' as $$
 begin perform league_private.ssl_allstar_open_if_ready(new.id,new.state);return new;end $$;
 create trigger ssl_allstar_open_after_publication after insert or update of state on league_private.ssl_season_states
 for each row execute function league_private.ssl_allstar_state_trigger();
@@ -181,3 +181,12 @@ grant execute on function public.ssl_allstar_read(uuid) to anon,authenticated;
 grant execute on function public.ssl_allstar_vote(uuid,text,integer,boolean) to authenticated;
 -- Backfill only from actual persisted release timestamps, never migration time.
 select league_private.ssl_allstar_open_if_ready(id,state) from league_private.ssl_season_states;
+
+create or replace function public.ssl_manage(operation text, season uuid default null, payload jsonb default '{}'::jsonb)
+returns jsonb language plpgsql set search_path='' as $$
+begin
+ if operation in ('open_ballot','close_ballot','ballot') and payload->>'kind'='allstar' then
+  raise exception 'All-Star voting is managed automatically by the Week 11 publication window';
+ end if;
+ return league_private.ssl_manage(operation,season,payload);
+end $$;
