@@ -15,3 +15,7 @@
 .ssl-allstar-table .ssl-allstar-selected{border-color:#15803d;color:#15803d}
 .ssl-allstar-empty{padding:1rem}
 @media(max-width:600px){.ssl-allstar-conferences button{flex:1 1 45%;justify-content:center}.ssl-allstar-categories button{flex:1 1 45%}.ssl-allstar-race .table-scroll{overflow-x:auto}}
+
+.ssl-allstar-vote-stepper{display:flex;align-items:center;justify-content:center;gap:.4rem;white-space:nowrap}
+.ssl-allstar-table .ssl-allstar-vote-stepper button{min-width:36px;min-height:38px;padding:.35rem}
+.ssl-allstar-vote-stepper strong{min-width:42px;text-align:center;font-variant-numeric:tabular-nums}
