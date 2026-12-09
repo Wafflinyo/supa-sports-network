@@ -25,7 +25,7 @@ const countdown=ms=>{
 export function previewNominees(season){
  const games=(season?.games||[]).filter(g=>g.phase==='regular'&&g.stage==='final'&&g.releasedAt&&Number(g.week)>=1&&Number(g.week)<=11);
  const stats=aggregate({...season,games});
- const rows=(season?.teams||[]).flatMap(t=>(season.rosters?.[t.id]||[]).map(id=>({player:Number(id),team:t.id,teamName:t.name,conference:t.conference,stat:stats[id]}))).filter(r=>r.stat?.gamesPlayed>0);
+ const rows=(season?.teams||[]).flatMap(t=>(season.rosters?.[t.id]||[]).map(id=>({player:Number(id),team:t.id,teamName:t.name,conference:t.conference,stat:stats[id]}))).filter(r=>r.stat?.gamesPlayed>=7);
  return Object.keys(names).flatMap(conference=>categories.flatMap(c=>rows.filter(r=>r.conference===conference).map(r=>({player:r.player,team:r.team,teamName:r.teamName,conference,category:c.key,average:(r.stat[c.total]||0)/r.stat.gamesPlayed,gamesPlayed:r.stat.gamesPlayed})).sort((a,b)=>b.average-a.average||b.gamesPlayed-a.gamesPlayed||a.player-b.player).slice(0,c.limit).map((r,i)=>({...r,rank:i+1}))));
 }
 export default function AllstarNomineeRace({league:l}){
@@ -91,7 +91,7 @@ export default function AllstarNomineeRace({league:l}){
  if(!s)return null;
  const current=categories.find(c=>c.key===category);
  return <section className="panel ssl-ballot-panel ssl-allstar-race" id="ssl-voting-allstar" aria-label="Allstar Nominee Race">
-  <div className="ssl-ballot-banner"><div className="ssl-ballot-symbol"><Star size={34}/></div><div className="ssl-ballot-title"><span className="ssl-ballot-overline">SLUGGERS SUPA LEAGUE · ALL-STAR WEEK</span><h2>ALLSTAR NOMINEE RACE</h2><p>The best players in each conference. Rankings use publicly released regular-season games through Week 11.</p></div><span className={'ssl-poll-state '+(open?'is-open':'is-closed')}><Clock3 size={15}/>{open?'VOTING OPEN':closed?'VOTING CLOSED':'NOMINEE RACE'}</span></div>
+  <div className="ssl-ballot-banner"><div className="ssl-ballot-symbol"><Star size={34}/></div><div className="ssl-ballot-title"><span className="ssl-ballot-overline">SLUGGERS SUPA LEAGUE · ALL-STAR WEEK</span><h2>ALLSTAR NOMINEE RACE</h2><p>The best players in each conference. Minimum 7 publicly released regular-season games through Week 11. Preseason games do not count.</p></div><span className={'ssl-poll-state '+(open?'is-open':'is-closed')}><Clock3 size={15}/>{open?'VOTING OPEN':closed?'VOTING CLOSED':'NOMINEE RACE'}</span></div>
   <div className="ssl-ballot-body">
    <div className="ssl-allstar-status">
     {close!==null?<><strong>{closed?'Voting closed':'Time remaining: '+countdown(close-now)}</strong><span>Closes {dateLabel(remote.closesAt)}</span></>:<><strong>Voting opens automatically after Week 11</strong><span>{released} / {scheduled||'—'} Week 11 games publicly released · 48-hour voting window</span></>}
@@ -107,7 +107,7 @@ export default function AllstarNomineeRace({league:l}){
     const p=players.get(Number(row.player)),chosen=picks.includes(Number(row.player));
     return <tr key={row.player}><td className="roster-number">{row.rank}</td><td><PlayerProfileLink player={p} className="portrait-label"><PlayerPortrait player={p} size={38}/><strong>{p?.name||'Player '+row.player}</strong></PlayerProfileLink></td><td>{row.teamName}</td><td>{row.gamesPlayed}</td><td><strong>{Number(row.average).toFixed(2)}</strong></td>{closed?<td>{remote.totals?.[conference+':'+row.player]||0}</td>:open?<td>{signed?<button type="button" className={chosen?'outline-btn ssl-allstar-selected':'outline-btn'} disabled={pending||(!chosen&&picks.length>=18)} aria-pressed={chosen} onClick={()=>toggle(Number(row.player))}>{chosen?<><CheckCircle2 size={15}/> Revoke</>:'Vote'}</button>:'—'}</td>:null}</tr>;
    })}
-   </tbody></table>{!rows.length&&<p className="ssl-allstar-empty">No publicly released statistics for this category yet.</p>}</div>
+   </tbody></table>{!rows.length&&<p className="ssl-allstar-empty">No players in this category have played at least 7 publicly released regular-season games yet.</p>}</div>
   </div>
  </section>;
 }
