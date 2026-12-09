@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from "react";
+import AllstarNomineeRace from './AllstarNomineeRace.jsx';
 import {CheckCircle2, Clock3, Star, Trophy, Vote} from 'lucide-react';
 import {PlayerPortrait} from './PlayerPortrait.jsx';
 import {CommissionerVoteTracker} from './VoteParticipation.jsx';
@@ -27,7 +28,7 @@ function Box({ title, children }) {
 export function SeasonRuleControls({ league: l }) {
   const s = l.season,
     [selected, setSelected] = useState([]),
-    [kind, setKind] = useState("allstar"),
+    [kind, setKind] = useState("award"),
     [label, setLabel] = useState("");
   useEffect(
     () =>
@@ -41,7 +42,8 @@ export function SeasonRuleControls({ league: l }) {
     <Box title="CONFERENCES, VOTING & AWARDS">
       <div className="conference-auto-note"><strong>CONFERENCES · AUTOMATIC</strong><p>GMs select their conference during team creation. There are six spots in Supa Mario and six in Mario Galaxy. Conference selections carry into the season automatically, so no manual assignment is needed.</p><p>Current season: {s.teams.filter(t=>t.conference==='supa').length}/6 Supa Mario · {s.teams.filter(t=>t.conference==='galaxy').length}/6 Mario Galaxy</p></div>
       <details>
-        <summary>OPEN ALL-STAR / AWARD VOTING</summary>
+        <summary>OPEN SEASON AWARD VOTING</summary>
+        <p>All-Star voting opens automatically after the final Week 11 game is publicly released and stays open for 48 hours.</p>
         <form
           className="season-form"
           onSubmit={(e) => {
@@ -64,9 +66,6 @@ export function SeasonRuleControls({ league: l }) {
           <label>
             Ballot
             <select value={kind} onChange={(e) => setKind(e.target.value)}>
-              <option value="allstar">
-                All-Star · 9 players per conference
-              </option>
               <option value="award">
                 Season award · one player per account
               </option>
@@ -93,7 +92,7 @@ export function SeasonRuleControls({ league: l }) {
           </button>
         </form>
       </details>
-      {Object.entries(s.ballotWindows || {}).map(([key, w]) => (
+      {Object.entries(s.ballotWindows || {}).filter(([key])=>key!=='allstar').map(([key, w]) => (
         <p key={key}>
           {w.label} · {w.ballots || 0} ballots ·{" "}
           {w.open ? "Open until " + time(w.closesAt) : "Closed"}{" "}
@@ -212,12 +211,13 @@ export function PublicBallots({ league: l }) {
   const s = l.season;
   return (
     <>
+      <AllstarNomineeRace key={s?.id||'none'} league={l}/>
       {s?.awardsAnnouncement && (
         <Box title="SEASON AWARDS & ANNOUNCEMENTS">
           <p style={{ whiteSpace: "pre-wrap" }}>{s.awardsAnnouncement}</p>
         </Box>
       )}
-      {Object.entries(s?.ballotWindows || {}).map(([kind, w]) => (
+      {Object.entries(s?.ballotWindows || {}).filter(([kind])=>kind!=='allstar').map(([kind, w]) => (
         <Ballot key={s.id + kind} league={l} kind={kind} w={w} />
       ))}
     </>

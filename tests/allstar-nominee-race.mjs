@@ -1,0 +1,86 @@
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {PGlite} from '@electric-sql/pglite';
+import {gamePointsForReport} from '../src/game-points.js';
+const db=new PGlite();
+const migration=readFileSync(new URL('../supabase/migrations/20261208203000_ssl_allstar_nominee_race.sql',import.meta.url),'utf8');
+const season='11111111-1111-4111-8111-111111111111';
+const user='22222222-2222-4222-8222-222222222222';
+const other='33333333-3333-4333-8333-333333333333';
+const session='44444444-4444-4444-8444-444444444444';
+const session2='55555555-5555-4555-8555-555555555555';
+await db.exec(`
+create role anon;create role authenticated;
+create schema league_private;create schema auth;
+grant usage on schema league_private,auth to anon,authenticated;
+create table auth.users(id uuid primary key);
+create table auth.sessions(id uuid primary key,user_id uuid,not_after timestamptz);
+create table public.league_profiles(user_id uuid primary key,username text);
+create function auth.jwt() returns jsonb language sql stable as $$select coalesce(nullif(current_setting('request.jwt.claims',true),''),'{}')::jsonb$$;
+create function auth.uid() returns uuid language sql stable as $$select nullif(auth.jwt()->>'sub','')::uuid$$;
+create table league_private.ssl_season_states(id uuid primary key,state jsonb);
+create function league_private.ssl_manage(op text,target uuid,payload jsonb) returns jsonb language sql as $$select '{"ok":true}'::jsonb$$;
+grant execute on function league_private.ssl_manage(text,uuid,jsonb) to authenticated;
+create function public.ssl_manage(operation text,season uuid default null,payload jsonb default '{}'::jsonb) returns jsonb language sql as $$select league_private.ssl_manage(operation,season,payload)$$;
+insert into auth.users values ('${user}'),('${other}');
+insert into public.league_profiles values ('${user}','test_voter'),('${other}','test_other');
+insert into auth.sessions values ('${session}','${user}',null),('${session2}','${other}',null);
+`);
+await db.exec(migration);
+const q=async(sql,params=[])=> (await db.query(sql,params)).rows;
+const get=async()=> (await q('select public.ssl_allstar_read($1) as r',[season]))[0].r;
+const sample=[
+ {stats:{hits:2,atBats:4,runs:2,rbi:3,homeRuns:2,totalBases:8,oneHr:1,twoHr:1,assists:2,doublePlays:1,pitches:40,strikes:13,outs:15,earnedRuns:2,hitsAllowed:10,hrAllowed:1,mvps:1},itemScore:10},
+ {stats:{outs:18,completeGames:1,earnedRuns:0,battersFaced:19,pitchStrikeouts:4,mvps:1},shutoutBonus:30},
+ {stats:{atBats:3,batStrikeouts:3,bobbles:1,zeroOutRemoval:1,pitches:1,mvps:1}},
+ {stats:{hits:1,atBats:1,putouts:2,mvps:1}},
+ {stats:{mvps:2}},
+ {stats:{pitches:5,strikes:3,outs:0,zeroOutRemoval:1,mvps:2}},
+];
+for(const report of sample){
+ const expected=gamePointsForReport(report);
+ const actual=(await q('select league_private.ssl_allstar_points($1::jsonb) as p',[JSON.stringify(report)]))[0].p.map(Number);
+ assert.deepEqual(actual,[expected.ogp,expected.dgp,expected.pgp,expected.tgp]);
+}
+const reports=Array.from({length:50},(_,i)=>({player:i+1,team:i<25?'a':'b',stats:{hits:i%25+1,atBats:i%25+1,putouts:25-i%25,outs:i%25,pitches:i%25}}));
+const t=new Date(Date.now()-10000).toISOString();
+const later=new Date(Date.now()-5000).toISOString();
+const base={schedulePublished:true,teams:[{id:'a',name:'Supa A',conference:'supa'},{id:'b',name:'Galaxy B',conference:'galaxy'}],rosters:{a:Array.from({length:25},(_,i)=>i+1),b:Array.from({length:25},(_,i)=>i+26)},games:[{phase:'regular',week:10,stage:'final',releasedAt:t,result:{players:reports}}, {phase:'regular',week:11,stage:'final',releasedAt:t,result:{players:reports}}, {phase:'regular',week:11,stage:'recorded',result:{players:reports.map(p=>({...p,stats:{hits:10000,atBats:10000}}))}}]};
+await q('insert into league_private.ssl_season_states values($1,$2::jsonb)',[season,JSON.stringify(base)]);
+let before=await get();
+assert.equal(before.openedAt,null);assert.equal(before.released,1);assert.equal(before.scheduled,2);
+for(const c of ['supa','galaxy'])for(const [cat,cap] of Object.entries({agp:20,ogp:15,dgp:15,pgp:10})){
+ const list=before.nominees.filter(r=>r.conference===c&&r.category===cat);
+ assert.equal(list.length,cap);assert.equal(list[0].gamesPlayed,2);assert.ok(Number(list[0].average)<10000);
+ assert.ok(list.every((r,i)=>r.rank===i+1));
+}
+const claims=(u,s)=>JSON.stringify({sub:u,session_id:s,is_anonymous:false,role:'authenticated'});
+const login=async(u,s)=>{await q("select set_config('request.jwt.claims',$1,false)",[claims(u,s)]);await db.exec('set role authenticated');};
+const logout=async()=>{await db.exec('reset role');await q("select set_config('request.jwt.claims','{}',false)");};
+const vote=(c,p,selected=true)=>q('select public.ssl_allstar_vote($1,$2,$3,$4) as choices',[season,c,p,selected]);
+const first=before.nominees.find(x=>x.conference==='supa').player;
+await login(user,session);await assert.rejects(vote('supa',first),/not open/);await logout();
+base.games[2]={phase:'regular',week:11,stage:'final',releasedAt:later,result:{players:reports}};
+await q('update league_private.ssl_season_states set state=$2::jsonb where id=$1',[season,JSON.stringify(base)]);
+let opened=await get();assert.equal(Date.parse(opened.openedAt),Date.parse(later));assert.equal(Date.parse(opened.closesAt)-Date.parse(opened.openedAt),48*3600000);
+assert.equal(opened.nominees[0].gamesPlayed,3);
+const frozen=JSON.stringify(opened.nominees);
+base.rosters.a=[];await q('update league_private.ssl_season_states set state=$2::jsonb where id=$1',[season,JSON.stringify(base)]);
+assert.equal(JSON.stringify((await get()).nominees),frozen);
+const nominees=c=>[...new Set(opened.nominees.filter(r=>r.conference===c).map(r=>r.player))];
+const a=nominees('supa'),b=nominees('galaxy');assert.ok(a.length>18&&b.length>18);
+await db.exec('set role anon');await assert.rejects(vote('supa',a[0]),/permission denied/);await db.exec('reset role');
+await login(user,session);
+await assert.rejects(vote('supa',b[0]),/Not a nominee/);
+await assert.rejects(q('select * from league_private.ssl_allstar_votes'),/permission denied/);
+for(const p of a.slice(0,18))await vote('supa',p);
+for(const p of b.slice(0,18))await vote('galaxy',p);
+await assert.rejects(vote('supa',a[18]),/18-vote/);
+await vote('supa',a[0]); // duplicate select is idempotent
+await vote('supa',a[0],false);await vote('supa',a[18]);
+let mine=await get();assert.equal(mine.myChoices.supa.length,18);assert.equal(mine.myChoices.galaxy.length,18);assert.ok(mine.myChoices.supa.includes(a[18]));assert.deepEqual(mine.totals,{});
+await logout();await login(other,session2);assert.deepEqual((await get()).myChoices,{});await vote('supa',a[0]);await logout();
+await q("update league_private.ssl_allstar_windows set opened_at=now()-interval '49 hours',closes_at=now()-interval '1 hour' where season=$1",[season]);
+await login(user,session);await assert.rejects(vote('supa',a[18],false),/not open/);assert.equal((await get()).totals['supa:'+a[0]],1);
+await logout();await db.close();
+console.log('All-Star scoring, publication trigger, frozen nominees, 18+18 votes, revocation, permissions and deadline checks passed');

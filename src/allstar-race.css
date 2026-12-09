@@ -1,0 +1,17 @@
+.ssl-allstar-race{scroll-margin-top:125px}
+.ssl-allstar-status{display:grid;gap:.35rem;margin-bottom:1rem}
+.ssl-allstar-status>span,.ssl-allstar-heading small{color:var(--muted,#66758a);font-size:.85rem}
+.ssl-allstar-status p{margin:.2rem 0}
+.ssl-allstar-conferences,.ssl-allstar-categories{display:flex;flex-wrap:wrap;gap:.4rem;margin:.75rem 0}
+.ssl-allstar-conferences button{display:flex;align-items:center;gap:.45rem;flex-wrap:wrap}
+.ssl-allstar-conferences small{font-size:.72rem}
+.ssl-allstar-heading{display:flex;justify-content:space-between;align-items:center;gap:.5rem;flex-wrap:wrap;margin:1rem 0 .5rem}
+.ssl-allstar-heading h3{margin:0}
+.ssl-allstar-table{width:100%;min-width:600px}
+.ssl-allstar-table td,.ssl-allstar-table th{padding:.65rem .5rem;vertical-align:middle}
+.ssl-allstar-table td:first-child,.ssl-allstar-table td:nth-child(4),.ssl-allstar-table td:nth-child(5),.ssl-allstar-table td:nth-child(6){text-align:center}
+.ssl-allstar-table .portrait-label{display:flex;align-items:center;gap:.5rem}
+.ssl-allstar-table button{display:inline-flex;align-items:center;justify-content:center;gap:.25rem;white-space:nowrap;min-width:78px}
+.ssl-allstar-table .ssl-allstar-selected{border-color:#15803d;color:#15803d}
+.ssl-allstar-empty{padding:1rem}
+@media(max-width:600px){.ssl-allstar-conferences button{flex:1 1 45%;justify-content:center}.ssl-allstar-categories button{flex:1 1 45%}.ssl-allstar-race .table-scroll{overflow-x:auto}}

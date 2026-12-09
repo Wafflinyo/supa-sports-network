@@ -1,0 +1,25 @@
+name: All-Star nominee race checks
+on:
+  pull_request:
+    paths:
+      - 'src/AllstarNomineeRace.jsx'
+      - 'src/SeasonRules.jsx'
+      - 'src/SeasonLeague.jsx'
+      - 'src/allstar-race.css'
+      - 'tests/allstar-nominee-race.mjs'
+      - 'supabase/migrations/20261208203000_ssl_allstar_nominee_race.sql'
+      - '.github/workflows/allstar-race-checks.yml'
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - run: node tests/allstar-nominee-race.mjs
+      - run: npm run build

@@ -325,6 +325,7 @@ export function useSeasonLeague(supabase, access, publicSupabase = null) {
     access: access.signedIn ? access : {role:'viewer',signedIn:false},
     myTeam,
     supabase,
+    publicSupabase,
   };
 }
 export function SeasonSelector({ league }) {
