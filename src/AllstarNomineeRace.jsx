@@ -39,6 +39,7 @@ export default function AllstarNomineeRace({league:l}){
  const [offset,setOffset]=useState(0);
  const guard=useRef(false);
  const generation=useRef(0);
+ const readSequence=useRef(0);
  const reader=signed?l.supabase:(l.publicSupabase||l.supabase);
  const seasonId=s?.id;
  useEffect(()=>{
@@ -47,8 +48,9 @@ export default function AllstarNomineeRace({league:l}){
   setRemote(null);setError('');setPending(false);guard.current=false;
   async function load(){
    if(!reader||!seasonId||guard.current)return;
+   const seq=++readSequence.current;
    const response=await reader.rpc('ssl_allstar_read',{target_season:seasonId});
-   if(!active||version!==generation.current||guard.current)return;
+   if(!active||version!==generation.current||seq!==readSequence.current||guard.current)return;
    if(response.error){setError('Live voting service is not available. Rankings remain a read-only preview.');return;}
    if(response.data){
     setOffset(Date.parse(response.data.serverNow)-Date.now());
@@ -75,7 +77,8 @@ export default function AllstarNomineeRace({league:l}){
   const target=conference;
   const selected=!picks.includes(player);
   if(selected&&picks.length>=18)return;
-  const version=++generation.current;
+  const version=generation.current;
+  readSequence.current++;
   guard.current=true;setPending(true);setError('');
   try{
    const r=await l.supabase.rpc('ssl_allstar_vote',{target_season:seasonId,target_conference:target,target_player:player,selected});
