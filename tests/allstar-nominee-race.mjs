@@ -27,6 +27,7 @@ insert into public.league_profiles values ('${user}','test_voter'),('${other}','
 insert into auth.sessions values ('${session}','${user}',null),('${session2}','${other}',null);
 `);
 await db.exec(migration);
+await db.exec(readFileSync(new URL('../supabase/migrations/20261208210000_ssl_allstar_seven_game_minimum.sql',import.meta.url),'utf8'));
 const q=async(sql,params=[])=> (await db.query(sql,params)).rows;
 const get=async()=> (await q('select public.ssl_allstar_read($1) as r',[season]))[0].r;
 const sample=[
@@ -46,12 +47,19 @@ const reports=Array.from({length:50},(_,i)=>({player:i+1,team:i<25?'a':'b',stats
 const t=new Date(Date.now()-10000).toISOString();
 const later=new Date(Date.now()-5000).toISOString();
 const base={schedulePublished:true,teams:[{id:'a',name:'Supa A',conference:'supa'},{id:'b',name:'Galaxy B',conference:'galaxy'}],rosters:{a:Array.from({length:25},(_,i)=>i+1),b:Array.from({length:25},(_,i)=>i+26)},games:[{phase:'regular',week:10,stage:'final',releasedAt:t,result:{players:reports}}, {phase:'regular',week:11,stage:'final',releasedAt:t,result:{players:reports}}, {phase:'regular',week:11,stage:'recorded',result:{players:reports.map(p=>({...p,stats:{hits:10000,atBats:10000}}))}}]};
+// Players 51 and 52 have six public regular-season appearances, plus
+// a preseason game and a private report. Neither may qualify.
+const edge=[{player:51,team:'a',stats:{hits:100,atBats:100}},{player:52,team:'b',stats:{hits:100,atBats:100}}];
+base.rosters.a.push(51);base.rosters.b.push(52);
+for(let week=1;week<=6;week++)base.games.push({phase:'regular',week,stage:'final',releasedAt:t,result:{players:[...reports,...edge]}});
+base.games.push({phase:'preseason',week:1,stage:'final',releasedAt:t,result:{players:edge}});
+base.games.push({phase:'regular',week:9,stage:'recorded',result:{players:edge}});
 await q('insert into league_private.ssl_season_states values($1,$2::jsonb)',[season,JSON.stringify(base)]);
 let before=await get();
 assert.equal(before.openedAt,null);assert.equal(before.released,1);assert.equal(before.scheduled,2);
 for(const c of ['supa','galaxy'])for(const [cat,cap] of Object.entries({agp:20,ogp:15,dgp:15,pgp:10})){
  const list=before.nominees.filter(r=>r.conference===c&&r.category===cat);
- assert.equal(list.length,cap);assert.equal(list[0].gamesPlayed,2);assert.ok(Number(list[0].average)<10000);
+ assert.equal(list.length,cap);assert.equal(list[0].gamesPlayed,8);assert.ok(list.every(r=>r.gamesPlayed>=7&&r.player!==51&&r.player!==52));assert.ok(Number(list[0].average)<10000);
  assert.ok(list.every((r,i)=>r.rank===i+1));
 }
 const claims=(u,s)=>JSON.stringify({sub:u,session_id:s,is_anonymous:false,role:'authenticated'});
@@ -60,10 +68,14 @@ const logout=async()=>{await db.exec('reset role');await q("select set_config('r
 const vote=(c,p,selected=true)=>q('select public.ssl_allstar_vote($1,$2,$3,$4) as choices',[season,c,p,selected]);
 const first=before.nominees.find(x=>x.conference==='supa').player;
 await login(user,session);await assert.rejects(vote('supa',first),/not open/);await logout();
-base.games[2]={phase:'regular',week:11,stage:'final',releasedAt:later,result:{players:reports}};
+base.games[2]={phase:'regular',week:11,stage:'final',releasedAt:later,result:{players:[...reports,...edge]}};
 await q('update league_private.ssl_season_states set state=$2::jsonb where id=$1',[season,JSON.stringify(base)]);
 let opened=await get();assert.equal(Date.parse(opened.openedAt),Date.parse(later));assert.equal(Date.parse(opened.closesAt)-Date.parse(opened.openedAt),48*3600000);
-assert.equal(opened.nominees[0].gamesPlayed,3);
+assert.ok(opened.nominees.every(r=>r.gamesPlayed>=7));
+for(const [conference,player] of [['supa',51],['galaxy',52]]){
+ const row=opened.nominees.find(r=>r.conference===conference&&r.player===player&&r.category==='agp');
+ assert.equal(row?.gamesPlayed,7);assert.equal(row?.rank,1);
+}
 const frozen=JSON.stringify(opened.nominees);
 base.rosters.a=[];await q('update league_private.ssl_season_states set state=$2::jsonb where id=$1',[season,JSON.stringify(base)]);
 assert.equal(JSON.stringify((await get()).nominees),frozen);
