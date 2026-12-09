@@ -28,6 +28,7 @@ insert into auth.sessions values ('${session}','${user}',null),('${session2}','$
 `);
 await db.exec(migration);
 await db.exec(readFileSync(new URL('../supabase/migrations/20261208210000_ssl_allstar_seven_game_minimum.sql',import.meta.url),'utf8'));
+await db.exec(readFileSync(new URL('../supabase/migrations/20261208213000_ssl_allstar_two_votes.sql',import.meta.url),'utf8'));
 const q=async(sql,params=[])=> (await db.query(sql,params)).rows;
 const get=async()=> (await q('select public.ssl_allstar_read($1) as r',[season]))[0].r;
 const sample=[
@@ -65,7 +66,7 @@ for(const c of ['supa','galaxy'])for(const [cat,cap] of Object.entries({agp:20,o
 const claims=(u,s)=>JSON.stringify({sub:u,session_id:s,is_anonymous:false,role:'authenticated'});
 const login=async(u,s)=>{await q("select set_config('request.jwt.claims',$1,false)",[claims(u,s)]);await db.exec('set role authenticated');};
 const logout=async()=>{await db.exec('reset role');await q("select set_config('request.jwt.claims','{}',false)");};
-const vote=(c,p,selected=true)=>q('select public.ssl_allstar_vote($1,$2,$3,$4) as choices',[season,c,p,selected]);
+const vote=(c,p,count=1)=>q('select public.ssl_allstar_set_votes($1,$2,$3,$4) as choices',[season,c,p,count]);
 const first=before.nominees.find(x=>x.conference==='supa').player;
 await login(user,session);await assert.rejects(vote('supa',first),/not open/);await logout();
 base.games[2]={phase:'regular',week:11,stage:'final',releasedAt:later,result:{players:[...reports,...edge]}};
@@ -85,14 +86,27 @@ await db.exec('set role anon');await assert.rejects(vote('supa',a[0]),/permissio
 await login(user,session);
 await assert.rejects(vote('supa',b[0]),/Not a nominee/);
 await assert.rejects(q('select * from league_private.ssl_allstar_votes'),/permission denied/);
-for(const p of a.slice(0,18))await vote('supa',p);
-for(const p of b.slice(0,18))await vote('galaxy',p);
-await assert.rejects(vote('supa',a[18]),/18-vote/);
-await vote('supa',a[0]); // duplicate select is idempotent
-await vote('supa',a[0],false);await vote('supa',a[18]);
-let mine=await get();assert.equal(mine.myChoices.supa.length,18);assert.equal(mine.myChoices.galaxy.length,18);assert.ok(mine.myChoices.supa.includes(a[18]));assert.deepEqual(mine.totals,{});
-await logout();await login(other,session2);assert.deepEqual((await get()).myChoices,{});await vote('supa',a[0]);await logout();
+await assert.rejects(vote('supa',a[0],3),/Invalid vote/);
+await assert.rejects(vote('supa',a[0],-1),/Invalid vote/);
+await vote('supa',a[0],2);
+assert.equal((await get()).myChoices.supa.filter(p=>p===a[0]).length,2);
+await vote('supa',a[0],2); // retries set an absolute count, not another increment
+assert.equal((await get()).myChoices.supa.length,2);
+for(const p of a.slice(1,9))await vote('supa',p,2);
+for(const p of b.slice(0,18))await vote('galaxy',p,1);
+await assert.rejects(vote('supa',a[9],1),/18-vote/);
+await vote('supa',a[0],1);await vote('supa',a[9],1);
+assert.equal((await get()).myChoices.supa.filter(p=>p===a[0]).length,1);
+await vote('supa',a[0],0);await vote('supa',a[9],2);
+let mine=await get();assert.equal(mine.myChoices.supa.length,18);assert.equal(mine.myChoices.galaxy.length,18);assert.equal(mine.myChoices.supa.filter(p=>p===a[9]).length,2);assert.deepEqual(mine.totals,{});
+// Concurrent requests use an absolute desired count and serialize on a row lock.
+await vote('supa',a[1],1);
+const parallel=await Promise.allSettled([vote('supa',a[10],1),vote('supa',a[11],1)]);
+assert.equal(parallel.filter(r=>r.status==='fulfilled').length,1);
+assert.equal((await get()).myChoices.supa.length,18);
+await logout();await login(other,session2);assert.deepEqual((await get()).myChoices,{});await vote('supa',a[0],2);await logout();
+await assert.rejects(q("update league_private.ssl_allstar_votes set choices=array[1,1,1] where season=$1",[season]),/ssl_allstar_max_two_per_player/);
 await q("update league_private.ssl_allstar_windows set opened_at=now()-interval '49 hours',closes_at=now()-interval '1 hour' where season=$1",[season]);
-await login(user,session);await assert.rejects(vote('supa',a[18],false),/not open/);assert.equal((await get()).totals['supa:'+a[0]],1);
+await login(user,session);await assert.rejects(vote('supa',a[9],0),/not open/);assert.equal((await get()).totals['supa:'+a[0]],2);assert.equal((await get()).totals['supa:'+a[9]],2);
 await logout();await db.close();
-console.log('All-Star scoring, publication trigger, frozen nominees, 18+18 votes, revocation, permissions and deadline checks passed');
+console.log('All-Star scoring, publication trigger, frozen nominees, 18+18 votes, two-vote cap, revocation, permissions and deadline checks passed');
