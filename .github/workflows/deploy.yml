@@ -46,6 +46,7 @@ jobs:
           GITHUB_PAGES_BASE: /${{ github.event.repository.name }}/
           VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
           VITE_SUPABASE_PUBLISHABLE_KEY: ${{ vars.VITE_SUPABASE_PUBLISHABLE_KEY }}
+          VITE_LEAGUE_RECOVERY_ENABLED: ${{ vars.VITE_LEAGUE_RECOVERY_ENABLED }}
       - name: Record built website asset for publishing verification
         id: bundle
         run: |

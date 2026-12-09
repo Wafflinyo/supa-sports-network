@@ -1,3 +1,6 @@
 project_id = "supa-sports-network"
 [functions.league-auth]
 verify_jwt = true
+
+[functions.league-recovery]
+verify_jwt = true
