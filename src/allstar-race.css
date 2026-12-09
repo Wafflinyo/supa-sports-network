@@ -1,21 +1,65 @@
-.ssl-allstar-race{scroll-margin-top:125px}
-.ssl-allstar-status{display:grid;gap:.35rem;margin-bottom:1rem}
+/* Isolate the All-Star page from the generic fixed-width stat tables. */
+.ssl-allstar-race{scroll-margin-top:125px;min-width:0;max-width:100%}
+.ssl-allstar-race .ssl-ballot-banner,.ssl-allstar-race .ssl-ballot-body{min-width:0;box-sizing:border-box}
+.ssl-allstar-race .ssl-ballot-title{min-width:0;overflow-wrap:anywhere}
+.ssl-allstar-status{display:grid;gap:.4rem;margin-bottom:1rem;min-width:0;overflow-wrap:anywhere}
 .ssl-allstar-status>span,.ssl-allstar-heading small{color:var(--muted,#66758a);font-size:.85rem}
 .ssl-allstar-status p{margin:.2rem 0}
-.ssl-allstar-conferences,.ssl-allstar-categories{display:flex;flex-wrap:wrap;gap:.4rem;margin:.75rem 0}
-.ssl-allstar-conferences button{display:flex;align-items:center;gap:.45rem;flex-wrap:wrap}
-.ssl-allstar-conferences small{font-size:.72rem}
-.ssl-allstar-heading{display:flex;justify-content:space-between;align-items:center;gap:.5rem;flex-wrap:wrap;margin:1rem 0 .5rem}
-.ssl-allstar-heading h3{margin:0}
-.ssl-allstar-table{width:100%;min-width:600px}
-.ssl-allstar-table td,.ssl-allstar-table th{padding:.65rem .5rem;vertical-align:middle}
-.ssl-allstar-table td:first-child,.ssl-allstar-table td:nth-child(4),.ssl-allstar-table td:nth-child(5),.ssl-allstar-table td:nth-child(6){text-align:center}
-.ssl-allstar-table .portrait-label{display:flex;align-items:center;gap:.5rem}
-.ssl-allstar-table button{display:inline-flex;align-items:center;justify-content:center;gap:.25rem;white-space:nowrap;min-width:78px}
-.ssl-allstar-table .ssl-allstar-selected{border-color:#15803d;color:#15803d}
+.ssl-allstar-race .ssl-allstar-conferences,.ssl-allstar-race .ssl-allstar-categories{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.5rem;margin:.75rem 0;overflow:visible;border:0}
+.ssl-allstar-race .ssl-allstar-categories{grid-template-columns:repeat(4,minmax(0,1fr))}
+.ssl-allstar-race .ssl-allstar-conferences button,.ssl-allstar-race .ssl-allstar-categories button{min-width:0;min-height:48px;white-space:normal;overflow-wrap:anywhere;text-align:center;padding:.65rem .4rem;line-height:1.15;border:1px solid #dbe2eb;border-radius:6px}
+.ssl-allstar-race .ssl-allstar-conferences button.active,.ssl-allstar-race .ssl-allstar-categories button.active{border-color:#d9232e;background:#fff5f5}
+.ssl-allstar-race .ssl-allstar-conferences button{display:flex;align-items:center;justify-content:center;gap:.4rem;flex-wrap:wrap}
+.ssl-allstar-conference-label{min-width:0}
+.ssl-allstar-conferences button svg,.ssl-allstar-conferences button img{flex-shrink:0}
+.ssl-allstar-conferences small{font-size:.72rem;flex-basis:100%}
+.ssl-allstar-heading{display:flex;justify-content:space-between;align-items:center;gap:.75rem;flex-wrap:wrap;margin:1.1rem 0 .7rem;min-width:0}
+.ssl-allstar-heading h3{margin:0;overflow-wrap:anywhere}
+.ssl-allstar-heading>div{min-width:0}
+.ssl-allstar-results{min-width:0;max-width:100%;overflow-x:auto}
+.ssl-allstar-table{width:100%;min-width:0;table-layout:auto;border-collapse:collapse;font-size:13px}
+.ssl-allstar-table td,.ssl-allstar-table th{padding:.7rem .5rem;vertical-align:middle;overflow-wrap:anywhere}
+.ssl-allstar-table th{background:#132b51;color:white;font-size:12px}
+.ssl-allstar-table td{border-bottom:1px solid #e0e6ed}
+.ssl-allstar-table tbody tr:nth-child(even){background:#f4f6fa}
+.ssl-allstar-table .ssl-allstar-rank,.ssl-allstar-table .ssl-allstar-gp,.ssl-allstar-table .ssl-allstar-average,.ssl-allstar-table .ssl-allstar-vote-cell{text-align:center;font-variant-numeric:tabular-nums}
+.ssl-allstar-table .ssl-allstar-player .portrait-label{display:flex;align-items:center;gap:.5rem;max-width:100%;min-width:0;white-space:normal;text-align:left;padding:0}
+.ssl-allstar-table .ssl-allstar-player strong{min-width:0;overflow-wrap:anywhere}
+.ssl-allstar-mobile-label{display:none}
 .ssl-allstar-empty{padding:1rem}
-@media(max-width:600px){.ssl-allstar-conferences button{flex:1 1 45%;justify-content:center}.ssl-allstar-categories button{flex:1 1 45%}.ssl-allstar-race .table-scroll{overflow-x:auto}}
-
 .ssl-allstar-vote-stepper{display:flex;align-items:center;justify-content:center;gap:.4rem;white-space:nowrap}
-.ssl-allstar-table .ssl-allstar-vote-stepper button{min-width:36px;min-height:38px;padding:.35rem}
+.ssl-allstar-table .ssl-allstar-vote-stepper button{display:inline-flex;align-items:center;justify-content:center;min-width:44px;min-height:44px;padding:.3rem;flex-shrink:0}
 .ssl-allstar-vote-stepper strong{min-width:42px;text-align:center;font-variant-numeric:tabular-nums}
+.ssl-allstar-table .ssl-allstar-selected{color:#15803d}
+@media(max-width:760px){
+ .ssl-allstar-race .ssl-ballot-banner{display:grid;grid-template-columns:48px minmax(0,1fr);gap:10px;padding:15px 12px;align-items:start}
+ .ssl-allstar-race .ssl-ballot-symbol{width:48px;height:48px;box-sizing:border-box}
+ .ssl-allstar-race .ssl-ballot-symbol svg{width:25px;height:25px}
+ .ssl-allstar-race .ssl-ballot-title h2{font-size:clamp(25px,6vw,32px);line-height:1.08}
+ .ssl-allstar-race .ssl-ballot-overline{font-size:10px;letter-spacing:.06em}
+ .ssl-allstar-race .ssl-poll-state{grid-column:1/-1;justify-self:start;max-width:100%;white-space:normal}
+ .ssl-allstar-race .ssl-ballot-body{padding:12px}
+ .ssl-allstar-race .ssl-allstar-categories{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .ssl-allstar-race .ssl-allstar-conferences button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:.35rem}
+ .ssl-allstar-conferences small{flex-basis:auto}
+ .ssl-allstar-heading{display:grid;grid-template-columns:minmax(0,1fr);gap:.35rem}
+ .ssl-allstar-results{overflow:visible}
+ .ssl-allstar-table,.ssl-allstar-table tbody{display:block;width:100%;min-width:0}
+ .ssl-allstar-table thead{position:absolute;width:1px;height:1px;padding:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+ .ssl-allstar-table tbody tr{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:.55rem .75rem;padding:12px;border:1px solid #dbe2eb;border-radius:9px;margin-bottom:10px;box-sizing:border-box;min-width:0}
+ .ssl-allstar-table tbody td{display:block;min-width:0;max-width:100%;padding:0;border:0;white-space:normal;text-align:left}
+ .ssl-allstar-table .ssl-allstar-rank{grid-column:1/-1;text-align:left;color:#526179;font-weight:800;font-size:11px}
+ .ssl-allstar-table .ssl-allstar-player,.ssl-allstar-table .ssl-allstar-team{grid-column:1/-1}
+ .ssl-allstar-table .ssl-allstar-player strong{font-size:15px;line-height:1.25}
+ .ssl-allstar-table .ssl-allstar-team{font-size:12px;color:#526179;overflow-wrap:anywhere}
+ .ssl-allstar-table .ssl-allstar-gp,.ssl-allstar-table .ssl-allstar-average{display:flex;flex-direction:column;align-items:flex-start;gap:.2rem;background:#edf1f7;border-radius:5px;padding:.5rem;text-align:left}
+ .ssl-allstar-mobile-label{display:inline;font-size:11px;color:#526179;font-weight:700}
+ .ssl-allstar-table .ssl-allstar-gp strong,.ssl-allstar-table .ssl-allstar-average strong{font-size:16px}
+ .ssl-allstar-table .ssl-allstar-vote-cell{grid-column:1/-1;display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:.5rem;padding-top:.65rem;border-top:1px solid #dbe2eb}
+ .ssl-allstar-vote-stepper{gap:.45rem}
+}
+@media(max-width:350px){
+ .ssl-allstar-race .ssl-ballot-body{padding:9px}
+ .ssl-allstar-table tbody tr{padding:10px}
+ .ssl-allstar-table .ssl-allstar-vote-cell{flex-direction:column;align-items:stretch;text-align:center}
+}

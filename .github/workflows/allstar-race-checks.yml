@@ -7,6 +7,7 @@ on:
       - 'src/SeasonLeague.jsx'
       - 'src/allstar-race.css'
       - 'tests/allstar-nominee-race.mjs'
+      - 'tests/allstar-mobile-layout.mjs'
       - 'supabase/migrations/20261208203000_ssl_allstar_nominee_race.sql'
       - '.github/workflows/allstar-race-checks.yml'
 permissions:
@@ -23,3 +24,18 @@ jobs:
       - run: npm ci
       - run: node tests/allstar-nominee-race.mjs
       - run: npm run build
+  mobile:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - run: |
+          npm install --prefix "$RUNNER_TEMP/ssn-browser" --no-save playwright@1.56.1
+          "$RUNNER_TEMP/ssn-browser/node_modules/.bin/playwright" install --with-deps chromium webkit
+      - run: node tests/allstar-mobile-layout.mjs
+        env:
+          SSN_PLAYWRIGHT_MODULE: ${{ runner.temp }}/ssn-browser/node_modules/playwright
