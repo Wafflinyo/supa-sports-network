@@ -21,10 +21,12 @@ import '../src/mobile.css';
 const mode=new URLSearchParams(location.search).get('mode');
 const now=Date.now();
 const nominees=['supa','galaxy'].flatMap(conference=>['agp','ogp','dgp','pgp'].flatMap(category=>pool.slice(0,5).map((p,i)=>({player:p.id,rank:i+1,teamName:'Yoshi’s Island Extraordinary Eggsplorers',gamesPlayed:9,average:123.45-i,category,conference}))));
-let choices={supa:[],galaxy:[]};
+let choices={supa:[],galaxy:[]},pitcherChoices={supa:[],galaxy:[]};
+const results=Object.fromEntries(['supa','galaxy'].map(c=>[c,pool.slice(0,5).map((p,i)=>({player:p.id,rank:i+1,votes:10-i,elected:true,cutoffTie:false}))]));
 const supabase={rpc:async(name,args)=>{
  if(name==='ssl_allstar_set_votes'){const {target_conference:c,target_player:p,vote_count:n}=args;choices={...choices,[c]:[...choices[c].filter(x=>x!==p),...Array(n).fill(p)]};return {data:choices[c]}}
- return {data:{serverNow:new Date(now).toISOString(),openedAt:mode==='race'?null:new Date(now-1000).toISOString(),closesAt:mode==='race'?null:new Date(now+(mode==='closed'?-500:172799000)).toISOString(),released:mode==='race'?3:6,scheduled:6,nominees,myChoices:choices,totals:{}}};
+ if(name==='ssl_allstar_set_pitcher_votes'){const {target_conference:c,target_player:p,vote_count:n}=args;pitcherChoices={...pitcherChoices,[c]:[...pitcherChoices[c].filter(x=>x!==p),...Array(n).fill(p)]};return {data:pitcherChoices[c]}}
+ return {data:{serverNow:new Date(now).toISOString(),openedAt:mode==='race'?null:new Date(now-1000).toISOString(),closesAt:mode==='race'?null:new Date(now+(mode==='closed'?-500:172799000)).toISOString(),released:mode==='race'?3:6,scheduled:6,nominees,myChoices:choices,myPitcherChoices:pitcherChoices,totals:{},results:mode==='closed'?results:{},runoffs:{}}};
 }};
 const league={season:{id:'sample',teams:[],games:[]},access:{signedIn:true,role:'gm'},supabase};
 createRoot(document.getElementById('root')).render(<main className="container page-content"><AllstarNomineeRace league={league}/></main>);
@@ -40,9 +42,9 @@ createRoot(document.getElementById('root')).render(<main className="container pa
     await page.setViewportSize({width,height:844});
     for(const mode of ['race','open','closed']){
      await page.goto('http://127.0.0.1:4198/.allstar-mobile-preview/?mode='+mode);
-     await page.locator('.ssl-allstar-table tbody tr').first().waitFor();
-     if(mode==='open')await page.getByRole('button',{name:/Add one vote to/}).first().waitFor();
-     if(mode==='closed')await page.getByText('Total votes',{exact:true}).first().waitFor({state:width<=760?'visible':'attached'});
+     await page.locator(mode==='closed'?'.ssl-allstar-final-table tbody tr':'.ssl-allstar-table tbody tr').first().waitFor();
+     if(mode==='open')await page.getByRole('button',{name:/Add general vote to/}).first().waitFor();
+     if(mode==='closed')await page.getByRole('heading',{name:'All-Star Voting Results'}).waitFor();
      const geometry=await page.evaluate(()=>{
       const panel=document.querySelector('.ssl-allstar-race'),row=panel.querySelector('tbody tr'),bounds=panel.getBoundingClientRect();
       const cells=[...row.cells].map(e=>e.getBoundingClientRect());
@@ -52,11 +54,13 @@ createRoot(document.getElementById('root')).render(<main className="container pa
      });
      assert(!geometry.overflow&&!geometry.overlap&&geometry.pageWidth<=geometry.viewport+1,name+' '+width+' '+mode+' '+JSON.stringify(geometry));
      if(mode==='open'){
-      const add=page.getByRole('button',{name:/Add one vote to/}).first(),remove=page.getByRole('button',{name:/Remove one vote from/}).first();
+      const add=page.getByRole('button',{name:/Add general vote to/}).first(),remove=page.getByRole('button',{name:/Remove general vote from/}).first();
       const b=await add.boundingBox();assert(b.width>=44&&b.height>=44);
       await add.click();await add.click();assert(await add.isDisabled());
       await page.getByRole('tab',{name:'Top 15 OGP'}).click();assert(await add.isDisabled());
       await remove.click();assert(await add.isEnabled());
+      await page.getByRole('tab',{name:'Top 10 PGP'}).click();
+      const pitcher=page.getByRole('button',{name:/Add Pitcher Vote to/}).first();await pitcher.click();assert(await add.isDisabled());assert(await pitcher.isDisabled());
      }
     }
    }
