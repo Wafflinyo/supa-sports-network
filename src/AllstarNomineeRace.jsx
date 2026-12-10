@@ -71,20 +71,29 @@ export default function AllstarNomineeRace({league:l}){
  const open=!!remote&&close!==null&&now>=Date.parse(remote.openedAt)&&now<close&&!error;
  const closed=close!==null&&now>=close;
  const picks=signed?(remote?.myChoices?.[conference]||[]):[];
- const counts=Object.fromEntries(Object.keys(names).map(c=>[c,signed?(remote?.myChoices?.[c]||[]).length:0]));
- async function setVotes(player,voteCount){
+ const pitcherPicks=signed?(remote?.myPitcherChoices?.[conference]||[]):[];
+ const gm=signed&&!!remote?.isGM;
+ const reserved=c=>gm||!!remote?.gmReserved?.[c];
+ const generalCap=reserved(conference)?16:18;
+ const counts=Object.fromEntries(Object.keys(names).map(c=>[c,signed?(remote?.myChoices?.[c]||[]).length+(remote?.myPitcherChoices?.[c]||[]).length:0]));
+ const pitcherCounts=Object.fromEntries(Object.keys(names).map(c=>[c,signed?(remote?.myPitcherChoices?.[c]||[]).length:0]));
+ async function setVotes(player,voteCount,pitcher=false){
   if(!signed||!open||guard.current)return;
   const target=conference;
-  const existing=picks.filter(id=>id===player).length;
-  if(!Number.isInteger(voteCount)||voteCount<0||voteCount>2||picks.length-existing+voteCount>18)return;
+  const selected=pitcher?pitcherPicks:picks;
+  const existing=selected.filter(id=>id===player).length;
+  const other=(pitcher?picks:pitcherPicks).filter(id=>id===player).length;
+  if(pitcher&&(!gm||category!=='pgp'))return;
+  if(!Number.isInteger(voteCount)||voteCount<0||voteCount+other>2||((selected.length-existing+voteCount>(pitcher?2:generalCap)||picks.length+pitcherPicks.length-existing+voteCount>18)&&voteCount>existing))return;
   const version=generation.current;
   readSequence.current++;
   guard.current=true;setPending(true);setError('');
   try{
-   const r=await l.supabase.rpc('ssl_allstar_set_votes',{target_season:seasonId,target_conference:target,target_player:player,vote_count:voteCount});
+   const r=await l.supabase.rpc(pitcher?'ssl_allstar_set_pitcher_votes':'ssl_allstar_set_votes',{target_season:seasonId,target_conference:target,target_player:player,vote_count:voteCount});
    if(version!==generation.current)return;
    if(r.error)throw r.error;
-   setRemote(v=>v?{...v,myChoices:{...v.myChoices,[target]:r.data||[]}}:v);
+   const key=pitcher?'myPitcherChoices':'myChoices';
+   setRemote(v=>v?{...v,[key]:{...v[key],[target]:r.data||[]},gmReserved:{...v.gmReserved,[target]:reserved(target)}}:v);
   }catch(e){if(version===generation.current)setError(e.message||'Could not save vote.');}
   finally{if(version===generation.current){guard.current=false;setPending(false);}}
  }
@@ -95,17 +104,18 @@ export default function AllstarNomineeRace({league:l}){
   <div className="ssl-ballot-body">
    <div className="ssl-allstar-status">
     {close!==null?<><strong>{closed?'Voting closed':'Time remaining: '+countdown(close-now)}</strong><span>Closes {dateLabel(remote.closesAt)}</span></>:<><strong>Voting opens automatically after Week 11</strong><span>{released} / {scheduled||'—'} Week 11 games publicly released · 48-hour voting window</span></>}
-    <p>18 votes per conference, per signed-in account. Up to 2 votes per player across all categories. Add or revoke individual votes freely until the deadline.</p>
+    <p>18 votes per conference, per signed-in account. GMs must reserve 2 of those 18 for Top 10 PGP nominees in each conference (16 general + 2 Pitcher Votes). Maximum 2 votes per player across every category and both vote types. Add or revoke individual votes until the deadline.</p>
     {open&&!signed&&<p>Sign in to cast your votes.</p>}
     {error&&<p className="inline-message" role="status">{error}</p>}
    </div>
-   <div className="subnav ssl-allstar-conferences" role="tablist" aria-label="All-Star conferences">{Object.entries(names).map(([id,label])=><button key={id} type="button" role="tab" aria-selected={conference===id} className={conference===id?'active':''} onClick={()=>setConference(id)}><ConferenceMark id={id} size={27}/><span className="ssl-allstar-conference-label">{label}</span>{signed&&close!==null&&<small>{counts[id]} / 18 votes</small>}</button>)}</div>
+   <div className="subnav ssl-allstar-conferences" role="tablist" aria-label="All-Star conferences">{Object.entries(names).map(([id,label])=><button key={id} type="button" role="tab" aria-selected={conference===id} className={conference===id?'active':''} onClick={()=>setConference(id)}><ConferenceMark id={id} size={27}/><span className="ssl-allstar-conference-label">{label}</span>{signed&&close!==null&&<small>{counts[id]} / 18 votes{reserved(id)&&<> · Pitcher Votes {pitcherCounts[id]} / 2</>}</small>}</button>)}</div>
    <div className="subnav ssl-allstar-categories" role="tablist" aria-label="Nominee categories">{categories.map(c=><button type="button" role="tab" key={c.key} aria-selected={category===c.key} className={category===c.key?'active':''} onClick={()=>setCategory(c.key)}>{c.label}</button>)}</div>
-   <div className="ssl-allstar-heading"><div><h3>Top {current.limit} · {current.heading}</h3><small>{names[conference]}{close!==null?' · Week 11 nominee snapshot':''}</small></div>{signed&&close!==null&&<strong>{18-picks.length} votes remaining</strong>}</div>
+   <div className="ssl-allstar-heading"><div><h3>Top {current.limit} · {current.heading}</h3><small>{names[conference]}{close!==null?' · Week 11 nominee snapshot':''}</small></div>{signed&&close!==null&&<strong>{Math.max(0,generalCap-picks.length)} general votes remaining{reserved(conference)&&<> · {2-pitcherPicks.length} Pitcher Votes remaining</>}</strong>}</div>
+   {gm&&close!==null&&<p role="status" className="ssl-allstar-pitcher-status">{pitcherPicks.length===2?'Pitcher requirement complete for this conference.':closed?'Pitcher requirement incomplete.':'Required: use '+(2-pitcherPicks.length)+' remaining Pitcher Vote(s) in Top 10 PGP.'}{category!=='pgp'&&!closed&&<button type="button" className="outline-btn" onClick={()=>setCategory('pgp')}>Go to Top 10 PGP</button>}</p>}
    <div className="ssl-allstar-results"><table className="ssl-allstar-table" aria-label={current.heading}><thead><tr><th>RANK</th><th>PLAYER</th><th>TEAM</th><th>GP</th><th>{category.toUpperCase()}/G</th>{(open||closed)&&<th>{closed?'VOTES':'YOUR VOTES'}</th>}</tr></thead><tbody>
    {rows.map(row=>{
-    const p=players.get(Number(row.player)),chosen=picks.filter(id=>id===Number(row.player)).length;
-    return <tr key={row.player}><td className="ssl-allstar-rank"><span className="ssl-allstar-mobile-label">Rank </span>{row.rank}</td><td className="ssl-allstar-player"><PlayerProfileLink player={p} className="portrait-label" showHeatMark={false}><PlayerPortrait player={p} size={38}/><strong>{p?.name||'Player '+row.player}</strong></PlayerProfileLink></td><td className="ssl-allstar-team">{row.teamName}</td><td className="ssl-allstar-gp"><span className="ssl-allstar-mobile-label">Games played</span><strong>{row.gamesPlayed}</strong></td><td className="ssl-allstar-average"><span className="ssl-allstar-mobile-label">{category.toUpperCase()}/G</span><strong>{Number(row.average).toFixed(2)}</strong></td>{closed?<td className="ssl-allstar-vote-cell"><span className="ssl-allstar-mobile-label">Total votes</span><strong>{remote.totals?.[conference+':'+row.player]||0}</strong></td>:open?<td className="ssl-allstar-vote-cell"><span className="ssl-allstar-mobile-label">{signed?'Your votes':'Voting'}</span>{signed?<div className="ssl-allstar-vote-stepper"><button type="button" className="outline-btn" aria-label={'Remove one vote from '+(p?.name||row.player)} disabled={pending||chosen===0} onClick={()=>setVotes(Number(row.player),chosen-1)}><Minus size={15}/></button><strong className={chosen?'ssl-allstar-selected':''} aria-live="polite">{chosen} / 2</strong><button type="button" className="outline-btn" aria-label={'Add one vote to '+(p?.name||row.player)} disabled={pending||chosen>=2||picks.length>=18} onClick={()=>setVotes(Number(row.player),chosen+1)}><Plus size={15}/></button></div>:'—'}</td>:null}</tr>;
+    const p=players.get(Number(row.player)),general=picks.filter(id=>id===Number(row.player)).length,pitcher=pitcherPicks.filter(id=>id===Number(row.player)).length,chosen=general+pitcher;
+    return <tr key={row.player}><td className="ssl-allstar-rank"><span className="ssl-allstar-mobile-label">Rank </span>{row.rank}</td><td className="ssl-allstar-player"><PlayerProfileLink player={p} className="portrait-label" showHeatMark={false}><PlayerPortrait player={p} size={38}/><strong>{p?.name||'Player '+row.player}</strong></PlayerProfileLink></td><td className="ssl-allstar-team">{row.teamName}</td><td className="ssl-allstar-gp"><span className="ssl-allstar-mobile-label">Games played</span><strong>{row.gamesPlayed}</strong></td><td className="ssl-allstar-average"><span className="ssl-allstar-mobile-label">{category.toUpperCase()}/G</span><strong>{Number(row.average).toFixed(2)}</strong></td>{closed?<td className="ssl-allstar-vote-cell"><span className="ssl-allstar-mobile-label">Total votes</span><strong>{remote.totals?.[conference+':'+row.player]||0}</strong></td>:open?<td className="ssl-allstar-vote-cell"><span className="ssl-allstar-mobile-label">{signed?'Your votes':'Voting'}</span>{signed?<div className="ssl-allstar-vote-controls"><strong aria-live="polite">{chosen} / 2 total</strong><div className="ssl-allstar-vote-stepper"><button type="button" className="outline-btn" aria-label={'Remove general vote from '+(p?.name||row.player)} disabled={pending||general===0} onClick={()=>setVotes(Number(row.player),general-1)}><Minus size={15}/></button><span>General {general}</span><button type="button" className="outline-btn" aria-label={'Add general vote to '+(p?.name||row.player)} disabled={pending||chosen>=2||picks.length>=generalCap||counts[conference]>=18} onClick={()=>setVotes(Number(row.player),general+1)}><Plus size={15}/></button></div>{gm&&category==='pgp'?<div className="ssl-allstar-vote-stepper"><button type="button" className="outline-btn" aria-label={'Remove Pitcher Vote from '+(p?.name||row.player)} disabled={pending||pitcher===0} onClick={()=>setVotes(Number(row.player),pitcher-1,true)}><Minus size={15}/></button><span>Pitcher {pitcher}</span><button type="button" className="outline-btn" aria-label={'Add Pitcher Vote to '+(p?.name||row.player)} disabled={pending||chosen>=2||pitcherPicks.length>=2||counts[conference]>=18} onClick={()=>setVotes(Number(row.player),pitcher+1,true)}><Plus size={15}/></button></div>:pitcher>0?<small>{pitcher} Pitcher Vote(s) · edit in Top 10 PGP</small>:null}</div>:'—'}</td>:null}</tr>;
    })}
    </tbody></table>{!rows.length&&<p className="ssl-allstar-empty">No players in this category have played at least 7 publicly released regular-season games yet.</p>}</div>
   </div>
