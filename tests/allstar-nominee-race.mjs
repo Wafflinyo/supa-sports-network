@@ -124,7 +124,6 @@ let gm=await get();assert.equal(gm.myPitcherChoices.supa.length,2);assert.equal(
 for(const p of a.filter(p=>p!==a[0]&&!pa.includes(p)).slice(0,13)) {if((await get()).myChoices.supa.length>=16)break;await vote('supa',p,1);}
 for(const p of a){if((await get()).myChoices.supa.length>=16)break;if(!(await get()).myChoices.supa.includes(p)&&!pa.includes(p))await vote('supa',p,1);}
 assert.equal((await get()).myChoices.supa.length,16);
-const unused=a.find(p=>!(gm.myPitcherChoices.supa.includes(p))&&p!==a[0]&&p!==pa[0]);
 const current=await get();
 const target=a.find(p=>!current.myChoices.supa.includes(p)&&!current.myPitcherChoices.supa.includes(p));
 await assert.rejects(vote('supa',target,1),/General vote limit/);
@@ -133,6 +132,6 @@ await assert.rejects(vote('supa',target,1),/General vote limit/);
 await logout();
 await assert.rejects(q("update league_private.ssl_allstar_votes set choices=array[1,1,1] where season=$1",[season]),/ssl_allstar_max_two_per_player/);
 await q("update league_private.ssl_allstar_windows set opened_at=now()-interval '49 hours',closes_at=now()-interval '1 hour' where season=$1",[season]);
-await login(user,session);await assert.rejects(vote('supa',a[9],0),/not open/);assert.equal((await get()).totals['supa:'+a[0]],2);assert.equal((await get()).totals['supa:'+a[9]],2);
+await login(user,session);await assert.rejects(vote('supa',a[9],0),/not open/);assert.equal((await get()).totals['supa:'+a[0]],2);assert.equal((await get()).totals['supa:'+a[9]],2+current.myChoices.supa.filter(p=>p===a[9]).length+current.myPitcherChoices.supa.filter(p=>p===a[9]).length);assert.equal((await get()).totals['galaxy:'+pb[0]],1+Number(b.slice(0,18).includes(pb[0])));
 await logout();await db.close();
 console.log('All-Star scoring, publication trigger, frozen nominees, 18+18 votes, two-vote cap, revocation, permissions and deadline checks passed');
