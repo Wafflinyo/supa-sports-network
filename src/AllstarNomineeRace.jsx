@@ -6,6 +6,7 @@ import {PlayerProfileLink} from './PlayerProfileLink.jsx';
 import {aggregate} from './season-data.js';
 import pool from './players.json';
 import './allstar-race.css';
+import {displayAllstarRanks} from './allstar-display-ranks.js';
 
 const categories=[
  {key:'agp',label:'Top 20 AGP',heading:'Average Game Points per Game',limit:20,total:'tgp'},
@@ -96,12 +97,12 @@ export default function AllstarNomineeRace({league:l}){
   finally{if(version===generation.current){guard.current=false;setPending(false);}}
  }
 
- const resultRows=(remote?.results?.[conference]||[]).slice().sort((a,b)=>a.rank-b.rank||(players.get(a.player)?.name||String(a.player)).localeCompare(players.get(b.player)?.name||String(b.player),'en',{sensitivity:'base'})||a.player-b.player);
+ const resultRows=displayAllstarRanks(remote?.results?.[conference]||[],id=>players.get(id)?.name||'Player '+id);
  const runoffHistory=remote?.runoffGroups?.[conference]||[];
  const openRunoffs=runoffHistory.filter(r=>now<Date.parse(r.closesAt));
  const grouped=new Map();
  for(const row of resultRows){const group=grouped.get(row.rank)||[];group.push(row);grouped.set(row.rank,group);}
- const tieGroups=[...grouped.entries()].filter(([,group])=>group.length>1).map(([rank,group])=>({rank,group,runoff:openRunoffs.find(r=>group.some(row=>r.candidates.includes(row.player)))}));
+ const tieGroups=[...grouped.entries()].filter(([,group])=>group.some(row=>row.cutoffTie)).map(([,group])=>({rank:group[0].displayRank,group,runoff:openRunoffs.find(r=>group.some(row=>r.candidates.includes(row.player)))}));
  const nameOf=id=>players.get(id)?.name||'Player '+id;
  const [runoffError,setRunoffError]=useState('');
  useEffect(()=>setRunoffError(''),[conference,seasonId]);
@@ -147,8 +148,8 @@ export default function AllstarNomineeRace({league:l}){
      const p=players.get(row.player),name=p?.name||'Player '+row.player;
      const activeRunoff=openRunoffs.find(r=>r.candidates.includes(row.player));
      const latestClosed=runoffHistory.filter(r=>now>=Date.parse(r.closesAt)&&r.candidates.includes(row.player)).at(-1);
-     const tied=(grouped.get(row.rank)||[]).length>1;
-     return <tr key={row.player}><td>{row.rank}</td><td><PlayerProfileLink player={p} className="portrait-label" showHeatMark={false}><PlayerPortrait player={p} size={38}/><strong>{name}</strong></PlayerProfileLink></td><td><strong>{row.votes}</strong>{latestClosed&&<small className="ssl-allstar-runoff-count">Revote: {latestClosed.totals?.[row.player]||0}</small>}</td><td>{row.elected&&<span className="ssl-allstar-elected"><Star size={18} fill="currentColor" aria-label="All-Star"/> All-Star</span>}{tied&&<div>Tied{row.cutoffTie?' · spot pending':''}</div>}{activeRunoff&&signed&&<button type="button" className="outline-btn" aria-pressed={activeRunoff.myChoice===row.player} disabled={pending||activeRunoff.myChoice===row.player} onClick={()=>runoffAction(false,row.player,activeRunoff)}>{activeRunoff.myChoice===row.player?'Your vote':'Vote'}</button>}{!row.elected&&!tied&&!activeRunoff?'—':null}</td></tr>;
+     const tied=row.cutoffTie;
+     return <tr key={row.player}><td>{row.displayRank}</td><td><PlayerProfileLink player={p} className="portrait-label" showHeatMark={false}><PlayerPortrait player={p} size={38}/><strong>{name}</strong></PlayerProfileLink></td><td><strong>{row.votes}</strong>{latestClosed&&<small className="ssl-allstar-runoff-count">Revote: {latestClosed.totals?.[row.player]||0}</small>}</td><td>{row.elected&&<span className="ssl-allstar-elected"><Star size={18} fill="currentColor" aria-label="All-Star"/> All-Star</span>}{tied&&<div>Tied{row.cutoffTie?' · spot pending':''}</div>}{activeRunoff&&signed&&<button type="button" className="outline-btn" aria-pressed={activeRunoff.myChoice===row.player} disabled={pending||activeRunoff.myChoice===row.player} onClick={()=>runoffAction(false,row.player,activeRunoff)}>{activeRunoff.myChoice===row.player?'Your vote':'Vote'}</button>}{!row.elected&&!tied&&!activeRunoff?'—':null}</td></tr>;
     })}</tbody></table>{!resultRows.length&&<p>Final results are not available yet.</p>}</div>
    </div>:<>
    <div className="subnav ssl-allstar-categories" role="tablist" aria-label="Nominee categories">{categories.map(c=><button type="button" role="tab" key={c.key} aria-selected={category===c.key} className={category===c.key?'active':''} onClick={()=>setCategory(c.key)}>{c.label}</button>)}</div>
