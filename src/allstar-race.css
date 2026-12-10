@@ -76,3 +76,20 @@
 .ssl-allstar-runoff-count{display:block;font-size:.75rem;white-space:nowrap}
 .ssl-allstar-final-table td:last-child button{display:block;margin-top:.35rem}
 @media(max-width:600px){.ssl-allstar-final-table th,.ssl-allstar-final-table td{padding:.4rem .25rem;font-size:.8rem}.ssl-allstar-elected{font-size:.75rem}.ssl-allstar-final-table .portrait-label{gap:.25rem}.ssl-allstar-final-table td:last-child button{font-size:.75rem;padding:.3rem}.ssl-allstar-final-table th:nth-child(1){width:2rem}}
+
+.ssl-allstar-final-table{min-width:0;table-layout:fixed;overflow-wrap:anywhere}
+.ssl-allstar-final-table th:first-child{width:3.2rem}
+.ssl-allstar-final-table th:nth-child(3){width:5rem}
+.ssl-allstar-final-table th:last-child{width:7rem}
+.ssl-allstar-final-table .portrait-label{min-width:0;max-width:100%;white-space:normal;text-align:left;padding:0}
+.ssl-allstar-final-table .portrait-label strong{min-width:0;overflow-wrap:anywhere}
+@media(max-width:760px){
+ .ssl-allstar-final-table th:first-child{width:2rem}
+ .ssl-allstar-final-table th:nth-child(3){width:3.25rem}
+ .ssl-allstar-final-table th:last-child{width:4.3rem}
+ .ssl-allstar-elected{display:inline;white-space:normal}
+ .ssl-allstar-elected svg{vertical-align:middle;width:14px}
+ .ssl-allstar-runoff-count{white-space:normal}
+ .ssl-allstar-final-table td:last-child button{max-width:100%;white-space:normal;overflow-wrap:anywhere}
+ .ssl-allstar-vote-controls{flex-basis:100%;min-width:0}
+}
