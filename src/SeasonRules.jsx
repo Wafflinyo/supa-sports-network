@@ -43,7 +43,7 @@ export function SeasonRuleControls({ league: l }) {
       <div className="conference-auto-note"><strong>CONFERENCES · AUTOMATIC</strong><p>GMs select their conference during team creation. There are six spots in Supa Mario and six in Mario Galaxy. Conference selections carry into the season automatically, so no manual assignment is needed.</p><p>Current season: {s.teams.filter(t=>t.conference==='supa').length}/6 Supa Mario · {s.teams.filter(t=>t.conference==='galaxy').length}/6 Mario Galaxy</p></div>
       <details>
         <summary>OPEN SEASON AWARD VOTING</summary>
-        <p>All-Star voting opens automatically after the final Week 11 game is publicly released and stays open for 48 hours.</p>
+        <p>All-Star voting opens automatically after the final Week 11 game is publicly released and stays open for 48 hours. Each league account receives 18 votes per conference: 16 general and 2 reserved for Top 10 PGP nominees. Each player may receive at most two votes per account, across all categories and both vote types. After voting closes, nine players per conference qualify by total votes. A tie at the roster cutoff requires a commissioner-started 12-hour revote among the tied candidates, with one vote per account.</p>
         <form
           className="season-form"
           onSubmit={(e) => {
