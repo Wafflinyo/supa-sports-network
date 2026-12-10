@@ -15,6 +15,7 @@ create schema league_private;create schema auth;
 grant usage on schema league_private,auth to anon,authenticated;
 create table auth.users(id uuid primary key);
 create table auth.sessions(id uuid primary key,user_id uuid,not_after timestamptz);
+create function league_private.current_access() returns jsonb language sql stable as $select jsonb_build_object('role',coalesce(nullif(current_setting('test.access_role',true),''),'participant'))$;
 create table public.league_profiles(user_id uuid primary key,username text);
 create function auth.jwt() returns jsonb language sql stable as $$select coalesce(nullif(current_setting('request.jwt.claims',true),''),'{}')::jsonb$$;
 create function auth.uid() returns uuid language sql stable as $$select nullif(auth.jwt()->>'sub','')::uuid$$;
@@ -29,6 +30,7 @@ insert into auth.sessions values ('${session}','${user}',null),('${session2}','$
 await db.exec(migration);
 await db.exec(readFileSync(new URL('../supabase/migrations/20261208210000_ssl_allstar_seven_game_minimum.sql',import.meta.url),'utf8'));
 await db.exec(readFileSync(new URL('../supabase/migrations/20261208213000_ssl_allstar_two_votes.sql',import.meta.url),'utf8'));
+await db.exec(readFileSync(new URL('../supabase/migrations/20261210151500_ssl_allstar_gm_pitcher_votes.sql',import.meta.url),'utf8'));
 const q=async(sql,params=[])=> (await db.query(sql,params)).rows;
 const get=async()=> (await q('select public.ssl_allstar_read($1) as r',[season]))[0].r;
 const sample=[
@@ -94,7 +96,7 @@ await vote('supa',a[0],2); // retries set an absolute count, not another increme
 assert.equal((await get()).myChoices.supa.length,2);
 for(const p of a.slice(1,9))await vote('supa',p,2);
 for(const p of b.slice(0,18))await vote('galaxy',p,1);
-await assert.rejects(vote('supa',a[9],1),/18-vote/);
+await assert.rejects(vote('supa',a[9],1),/General vote limit/);
 await vote('supa',a[0],1);await vote('supa',a[9],1);
 assert.equal((await get()).myChoices.supa.filter(p=>p===a[0]).length,1);
 await vote('supa',a[0],0);await vote('supa',a[9],2);
@@ -104,7 +106,31 @@ await vote('supa',a[1],1);
 const parallel=await Promise.allSettled([vote('supa',a[10],1),vote('supa',a[11],1)]);
 assert.equal(parallel.filter(r=>r.status==='fulfilled').length,1);
 assert.equal((await get()).myChoices.supa.length,18);
-await logout();await login(other,session2);assert.deepEqual((await get()).myChoices,{});await vote('supa',a[0],2);await logout();
+await logout();await login(other,session2);assert.deepEqual((await get()).myChoices,{});await vote('supa',a[0],2);
+const pv=(c,p,n)=>q('select public.ssl_allstar_set_pitcher_votes($1,$2,$3,$4) as choices',[season,c,p,n]);
+const pgp=conference=>opened.nominees.filter(r=>r.conference===conference&&r.category==='pgp').map(r=>r.player);
+const pa=pgp('supa'),pb=pgp('galaxy');
+await assert.rejects(pv('supa',pa[0],1),/reserved for GMs/);
+await q("select set_config('test.access_role','gm',false)");
+await assert.rejects(pv('supa',a.find(p=>!pa.includes(p)),1),/Top 10 PGP/);
+await pv('supa',pa[0],2);
+await assert.rejects(vote('supa',pa[0],1),/Maximum 2/);
+await assert.rejects(pv('supa',pa[1],1),/2 Pitcher Vote/);
+await pv('galaxy',pb[0],1);await pv('galaxy',pb[1],1);
+await pv('supa',pa[0],1);await vote('supa',pa[0],1);
+await assert.rejects(vote('supa',pa[0],2),/Maximum 2/);
+await pv('supa',pa[1],1);
+let gm=await get();assert.equal(gm.myPitcherChoices.supa.length,2);assert.equal(gm.myPitcherChoices.galaxy.length,2);
+for(const p of a.filter(p=>p!==a[0]&&!pa.includes(p)).slice(0,13)) {if((await get()).myChoices.supa.length>=16)break;await vote('supa',p,1);}
+for(const p of a){if((await get()).myChoices.supa.length>=16)break;if(!(await get()).myChoices.supa.includes(p)&&!pa.includes(p))await vote('supa',p,1);}
+assert.equal((await get()).myChoices.supa.length,16);
+const unused=a.find(p=>!(gm.myPitcherChoices.supa.includes(p))&&p!==a[0]&&p!==pa[0]);
+const current=await get();
+const target=a.find(p=>!current.myChoices.supa.includes(p)&&!current.myPitcherChoices.supa.includes(p));
+await assert.rejects(vote('supa',target,1),/General vote limit/);
+await q("select set_config('test.access_role','participant',false)");
+await assert.rejects(vote('supa',target,1),/General vote limit/);
+await logout();
 await assert.rejects(q("update league_private.ssl_allstar_votes set choices=array[1,1,1] where season=$1",[season]),/ssl_allstar_max_two_per_player/);
 await q("update league_private.ssl_allstar_windows set opened_at=now()-interval '49 hours',closes_at=now()-interval '1 hour' where season=$1",[season]);
 await login(user,session);await assert.rejects(vote('supa',a[9],0),/not open/);assert.equal((await get()).totals['supa:'+a[0]],2);assert.equal((await get()).totals['supa:'+a[9]],2);
