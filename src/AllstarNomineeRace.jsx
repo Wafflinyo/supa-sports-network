@@ -97,19 +97,22 @@ export default function AllstarNomineeRace({league:l}){
  }
 
  const resultRows=(remote?.results?.[conference]||[]).slice().sort((a,b)=>a.rank-b.rank||(players.get(a.player)?.name||String(a.player)).localeCompare(players.get(b.player)?.name||String(b.player),'en',{sensitivity:'base'})||a.player-b.player);
- const tied=resultRows.filter(r=>r.cutoffTie);
- const runoff=remote?.runoffs?.[conference];
- const runoffOpen=!!runoff&&now<Date.parse(runoff.closesAt);
+ const runoffHistory=remote?.runoffGroups?.[conference]||[];
+ const openRunoffs=runoffHistory.filter(r=>now<Date.parse(r.closesAt));
+ const grouped=new Map();
+ for(const row of resultRows){const group=grouped.get(row.rank)||[];group.push(row);grouped.set(row.rank,group);}
+ const tieGroups=[...grouped.entries()].filter(([,group])=>group.length>1).map(([rank,group])=>({rank,group,runoff:openRunoffs.find(r=>group.some(row=>r.candidates.includes(row.player)))}));
+ const nameOf=id=>players.get(id)?.name||'Player '+id;
  const [runoffError,setRunoffError]=useState('');
  useEffect(()=>setRunoffError(''),[conference,seasonId]);
- async function runoffAction(start,player){
+ async function runoffAction(start,player,runoff){
   if(!signed||!closed||guard.current)return;
-  if(start&&(!remote?.canStartRunoff||runoffOpen||!tied.length))return;
-  if(!start&&(!runoffOpen||!runoff.candidates.includes(player)))return;
+  if(start&&(!remote?.canStartRunoff||!tieGroups.some(g=>!g.runoff&&g.group.some(row=>row.player===player))))return;
+  if(!start&&(!runoff||now>=Date.parse(runoff.closesAt)||!runoff.candidates.includes(player)))return;
   const version=generation.current;
   readSequence.current++;guard.current=true;setPending(true);setRunoffError('');
   try{
-   const response=await l.supabase.rpc(start?'ssl_allstar_start_runoff':'ssl_allstar_cast_runoff',start?{target_season:seasonId,target_conference:conference}:{target_season:seasonId,target_conference:conference,target_round:runoff.round,target_player:player});
+   const response=await l.supabase.rpc(start?'ssl_allstar_start_rank_runoff':'ssl_allstar_cast_runoff',start?{target_season:seasonId,target_conference:conference,target_player:player}:{target_season:seasonId,target_conference:conference,target_round:runoff.round,target_player:player});
    if(response.error)throw response.error;
    const fresh=await reader.rpc('ssl_allstar_read',{target_season:seasonId});
    if(fresh.error)throw fresh.error;
@@ -131,12 +134,21 @@ export default function AllstarNomineeRace({league:l}){
    <div className="subnav ssl-allstar-conferences" role="tablist" aria-label="All-Star conferences">{Object.entries(names).map(([id,label])=><button key={id} type="button" role="tab" aria-selected={conference===id} className={conference===id?'active':''} onClick={()=>setConference(id)}><ConferenceMark id={id} size={27}/><span className="ssl-allstar-conference-label">{label}</span>{signed&&close!==null&&<small>{counts[id]} / 18 votes · Pitcher Votes {pitcherCounts[id]} / 2</small>}</button>)}</div>
    {closed?<div className="ssl-allstar-final">
     <div className="ssl-allstar-heading"><div><h3>All-Star Voting Results</h3><small>{names[conference]} · All candidates ranked by total votes</small></div><strong>{resultRows.filter(r=>r.elected).length} / 9 selected</strong></div>
-    {tied.length>0&&<div className="ssl-allstar-runoff" role="status"><strong>{runoffOpen?'REVOTE OPEN':'TIE FOR FINAL ROSTER SPOT(S)'}</strong><p>{tied.length} tied candidates · {9-resultRows.filter(r=>r.elected).length} remaining roster spot(s). {runoffOpen?'Each signed-in account may cast one vote for a tied candidate.':'Awaiting commissioner to start the 12-hour revote.'}</p>{runoffOpen&&<p>Time remaining: {countdown(Date.parse(runoff.closesAt)-now)} · Closes {dateLabel(runoff.closesAt)}</p>}{remote?.canStartRunoff&&!runoffOpen&&<button type="button" className="outline-btn" disabled={pending} onClick={()=>runoffAction(true)}>Start 12-hour revote</button>}{runoffOpen&&!signed&&<p>Sign in to cast your revote.</p>}</div>}
+    {tieGroups.map(({rank,group,runoff})=><div className="ssl-allstar-runoff" key={group.map(r=>r.player).join(':')} role="status">
+     <strong>{runoff?'REVOTE OPEN':'TIE'} · Rank {rank}</strong>
+     <p>{group.map(r=>nameOf(r.player)).join(' / ')} · {group[0].votes} original votes each.{group.some(r=>r.cutoffTie)?' Final roster qualification is also at stake.':''}</p>
+     <p>{runoff?'Each signed-in account may cast one vote in this revote.':'Awaiting commissioner to start the 12-hour revote.'}</p>
+     {runoff&&<p>Time remaining: {countdown(Date.parse(runoff.closesAt)-now)} · Closes {dateLabel(runoff.closesAt)}</p>}
+     {remote?.canStartRunoff&&!runoff&&<button type="button" className="outline-btn" disabled={pending} onClick={()=>runoffAction(true,group[0].player)}>Start 12-hour revote for rank {rank}</button>}
+     {runoff&&!signed&&<p>Sign in to cast your revote.</p>}
+    </div>)}
     {runoffError&&<p role="alert" className="inline-message">{runoffError}</p>}
     <div className="ssl-allstar-results"><table className="ssl-allstar-final-table" aria-label="Final All-Star results"><thead><tr><th>Rank</th><th>Player</th><th>Votes</th><th>Status</th></tr></thead><tbody>{resultRows.map(row=>{
      const p=players.get(row.player),name=p?.name||'Player '+row.player;
-     const inRunoff=runoff?.candidates?.includes(row.player);
-     return <tr key={row.player}><td>{row.rank}</td><td><PlayerProfileLink player={p} className="portrait-label" showHeatMark={false}><PlayerPortrait player={p} size={38}/><strong>{name}</strong></PlayerProfileLink></td><td><strong>{row.votes}</strong>{inRunoff&&!runoffOpen&&<small className="ssl-allstar-runoff-count">Revote: {runoff.totals?.[row.player]||0}</small>}</td><td>{row.elected?<span className="ssl-allstar-elected"><Star size={18} fill="currentColor" aria-label="All-Star"/> All-Star</span>:row.cutoffTie?<span> Tied {runoffOpen&&inRunoff&&signed&&<button type="button" className="outline-btn" aria-pressed={runoff.myChoice===row.player} disabled={pending||runoff.myChoice===row.player} onClick={()=>runoffAction(false,row.player)}>{runoff.myChoice===row.player?'Your vote':'Vote'}</button>}</span>:'—'}</td></tr>;
+     const activeRunoff=openRunoffs.find(r=>r.candidates.includes(row.player));
+     const latestClosed=runoffHistory.filter(r=>now>=Date.parse(r.closesAt)&&r.candidates.includes(row.player)).at(-1);
+     const tied=(grouped.get(row.rank)||[]).length>1;
+     return <tr key={row.player}><td>{row.rank}</td><td><PlayerProfileLink player={p} className="portrait-label" showHeatMark={false}><PlayerPortrait player={p} size={38}/><strong>{name}</strong></PlayerProfileLink></td><td><strong>{row.votes}</strong>{latestClosed&&<small className="ssl-allstar-runoff-count">Revote: {latestClosed.totals?.[row.player]||0}</small>}</td><td>{row.elected&&<span className="ssl-allstar-elected"><Star size={18} fill="currentColor" aria-label="All-Star"/> All-Star</span>}{tied&&<div>Tied{row.cutoffTie?' · spot pending':''}</div>}{activeRunoff&&signed&&<button type="button" className="outline-btn" aria-pressed={activeRunoff.myChoice===row.player} disabled={pending||activeRunoff.myChoice===row.player} onClick={()=>runoffAction(false,row.player,activeRunoff)}>{activeRunoff.myChoice===row.player?'Your vote':'Vote'}</button>}{!row.elected&&!tied&&!activeRunoff?'—':null}</td></tr>;
     })}</tbody></table>{!resultRows.length&&<p>Final results are not available yet.</p>}</div>
    </div>:<>
    <div className="subnav ssl-allstar-categories" role="tablist" aria-label="Nominee categories">{categories.map(c=><button type="button" role="tab" key={c.key} aria-selected={category===c.key} className={category===c.key?'active':''} onClick={()=>setCategory(c.key)}>{c.label}</button>)}</div>
