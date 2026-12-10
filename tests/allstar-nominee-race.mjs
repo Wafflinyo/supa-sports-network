@@ -15,7 +15,7 @@ create schema league_private;create schema auth;
 grant usage on schema league_private,auth to anon,authenticated;
 create table auth.users(id uuid primary key);
 create table auth.sessions(id uuid primary key,user_id uuid,not_after timestamptz);
-create function league_private.current_access() returns jsonb language sql stable as $select jsonb_build_object('role',coalesce(nullif(current_setting('test.access_role',true),''),'participant'))$;
+create function league_private.current_access() returns jsonb language sql stable as $$select jsonb_build_object('role',coalesce(nullif(current_setting('test.access_role',true),''),'participant'))$$;
 create table public.league_profiles(user_id uuid primary key,username text);
 create function auth.jwt() returns jsonb language sql stable as $$select coalesce(nullif(current_setting('request.jwt.claims',true),''),'{}')::jsonb$$;
 create function auth.uid() returns uuid language sql stable as $$select nullif(auth.jwt()->>'sub','')::uuid$$;
