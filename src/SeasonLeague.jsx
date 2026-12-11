@@ -24,6 +24,7 @@ import {supportsStadiumVariant,matchupStadiumVariant} from './stadium-lighting.j
 import DraftChat from './DraftChat.jsx';
 import {heatingUpForSeason,HEATING_UP_THRESHOLD} from './heating-up.js';
 import {gamePointsForReport} from './game-points.js';
+import {AllstarSchedule,StadiumStats} from './AllstarExhibition.jsx';
 
 import {effectiveGameLineup,gameLineupIsEditable,teamGameLineups,savedLineupLabel,gameLineupSubmissionStatus,defaultLineupRosterView} from './roster-lineups.js';
 import {
@@ -175,9 +176,13 @@ export function useSeasonLeague(supabase, access, publicSupabase = null) {
       if(report.compact?.players)a.push(report.compact);
       releasedBySeason.set(key,a);
     }
+    const eventResponse=await reader.rpc('ssl_allstar_events');
+    const events=new Map((!eventResponse.error&&Array.isArray(eventResponse.data)?eventResponse.data:[]).map(e=>[String(e.seasonId),e]));
+    if(eventResponse.error)publicLoadErrors.push('All-Star events: '+eventResponse.error.message);
     // Ignore stale responses after a login/logout transition or newer poll.
     if (token !== refreshToken.current) return;
     setSeasons(rawSeasons.map(s=>({...s,
+      allstarEvent:events.get(String(s.id))||null,
       preseasonResults:bySeason.get(s.id)||[],
       preseasonReports:releasedBySeason.get(String(s.id))||[],
     })));
@@ -1169,7 +1174,7 @@ export function RosterManager({ league: l, focus=null }) {
               {!editable&&<p className="roster-lock-status">{g.stage==='recorded'||g.stage==='final'||g.lockedAt?'Lineup locked after result upload.':'Lineup edits are unavailable for this game.'}</p>}
             </section>;
               })}
-            </ScheduleWeekGroup>)}
+            </ScheduleWeekGroup>{group.key==='regular:11'&&<AllstarSchedule season={s}/>}</React.Fragment>)}
           </div>
         </>}
       </Box>
@@ -1428,7 +1433,7 @@ function Schedule({ league: l, commissioner = false }) {
       ) : (
         <div className="ssl-week-collection" ref={weekListRef}>
           <ScheduleWeekControls containerRef={weekListRef}/>
-          {weekGroups.map(group=><ScheduleWeekGroup key={group.key} group={group} initiallyOpen={group.key===expandedWeek}>
+          {weekGroups.map(group=><React.Fragment key={group.key}><ScheduleWeekGroup group={group} initiallyOpen={group.key===expandedWeek}>
             {group.games.map(g=><section key={g.id} className="panel season-game" id={'ssl-schedule-game-'+g.id} style={{scrollMarginTop:125}}>
             <div>
               <small className="ssl-matchup-week-label">
@@ -2500,6 +2505,7 @@ function Standings({ league: l }) {
   );
 }
 function TeamStats({ league: l }) {
+  const [statTab,setStatTab]=useState('Team Stats');
   const [view, setView] = useState("Totals");
   // The default mirrors the standings, and each header toggles its direction.
   const [sort,setSort] = useState({key:'record',direction:'desc'});
@@ -2548,7 +2554,7 @@ function TeamStats({ league: l }) {
   </th>;
   const selectedLabel=columns.find(([key])=>key===sort.key)?.[1]||'Record (W–L)';
   return (
-    <Box title={isAverage ? "TEAM STAT AVERAGES" : "TEAM STAT TOTALS"}>
+    <><div className="subnav" role="tablist" aria-label="Team statistics sections">{['Team Stats','Stadium Stats'].map(t=><button key={t} type="button" role="tab" aria-selected={statTab===t} className={statTab===t?'active':''} onClick={()=>setStatTab(t)}>{t}</button>)}</div>{statTab==='Stadium Stats'?<StadiumStats season={s}/>:<Box title={isAverage ? "TEAM STAT AVERAGES" : "TEAM STAT TOTALS"}>
       <div className="stat-view-switch" role="group" aria-label="Team stat display">
         {["Totals", "Averages per Game"].map(option => (
           <button key={option} type="button" className={view === option ? "active" : ""}
@@ -2587,7 +2593,7 @@ function TeamStats({ league: l }) {
         the player's eligible categories in proportion to those category scores.
         Private reports do not change public standings.
       </p>
-    </Box>
+    </Box>}</>
   );
 }
 function History({ league: l }) {
