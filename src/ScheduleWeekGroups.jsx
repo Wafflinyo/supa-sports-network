@@ -12,14 +12,14 @@ export function ScheduleWeekControls({containerRef}) {
   </div>;
 }
 
-export function ScheduleWeekGroup({group,initiallyOpen=false,children}) {
+export function ScheduleWeekGroup({group,initiallyOpen=false,children,after=null}) {
   const [open,setOpen]=React.useState(initiallyOpen);
-  return <details className="ssl-collapsible-week" data-week-key={group.key} open={open}
+  return <><details className="ssl-collapsible-week" data-week-key={group.key} open={open}
     onToggle={event=>setOpen(event.currentTarget.open)}>
     <summary className="schedule-week-heading">
       <span>{group.label}</span>
       <small>· {group.games.length} {group.games.length===1?'MATCHUP':'MATCHUPS'}</small>
     </summary>
     <div className="ssl-week-games">{children}</div>
-  </details>;
+  </details>{after}</>;
 }
