@@ -13,9 +13,9 @@ export function AllstarSchedule({season,compact=false,onClick}){
  if(!season?.schedulePublished)return null;
  const a=season.allstarEvent||{};
  const venue=a.stadium||'Stadium TBD';
- if(compact)return <button type="button" className="ssl-home-match ssl-allstar-upcoming" onClick={onClick}><span className="ssl-home-match-line"><strong>ALLSTAR GAME</strong><Star size={17}/></span><span>Supa vs Galaxy — {venue}</span></button>;
+ if(compact)return <button type="button" className="ssl-home-match ssl-allstar-upcoming" onClick={onClick}><span className="ssl-home-match-line"><strong>ALLSTAR GAME</strong><Star size={17}/></span><span className="ssl-home-match-line"><strong><ConferenceMark id="supa" size={22}/> Supa</strong><span>VS</span><strong><ConferenceMark id="galaxy" size={22}/> Galaxy</strong></span><span>{venue}</span></button>;
  return <section className="panel season-game ssl-allstar-exhibition" id="ssl-schedule-game-allstar" style={{scrollMarginTop:125}}>
-  <div><small>ALL-STAR BREAK · BETWEEN WEEKS 11 AND 12</small><h3>Allstar Game — Supa vs Galaxy — {venue}</h3><div className="ssl-allstar-conference-match"><span><ConferenceMark id="supa" size={30}/> Supa</span><strong>VS</strong><span><ConferenceMark id="galaxy" size={30}/> Galaxy</span></div>
+  <div><small>ALL-STAR BREAK · BETWEEN WEEKS 11 AND 12</small><h3>Allstar Game</h3><div className="ssl-allstar-conference-match"><span><ConferenceMark id="supa" size={30}/> Supa</span><strong>VS</strong><span><ConferenceMark id="galaxy" size={30}/> Galaxy</span></div>
    <p><MapPin size={16}/> {a.stadium?venue+' · Hosted by '+a.hostName:'Stadium TBD'}{a.drawnAt&&' · Drawn '+date(a.drawnAt)}</p>
    {!a.stadium&&<p><Clock3 size={16}/> {a.drawAt?'Random stadium draw: '+date(a.drawAt):'Random stadium draw 30 minutes after the initial voting window closes.'}</p>}
    <strong>UPCOMING · EXHIBITION</strong>
