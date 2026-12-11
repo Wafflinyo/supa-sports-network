@@ -5,6 +5,7 @@ import {PlayerPortrait} from './PlayerPortrait.jsx';
 import {HeatFlame} from './HeatingUpBadge.jsx';
 import HeadlineReadMore from './HeadlineReadMore.jsx';
 import ConferencePotwHeadliner from './ConferencePotwHeadliner.jsx';
+import {AllstarHeadline} from './AllstarExhibition.jsx';
 import './home-headliners.css';
 
 function Crest({team,supabase,large=false}){
@@ -105,6 +106,7 @@ export default function HomeHeadliners({slides,championContent,seasons,supabase,
      aria-label={'Show headline '+(index+1)+' of '+count} key={slide.id}>
      {slide.kind==='potw'?<ConferencePotwHeadliner awards={slide.awards} season={(seasons||[]).find(season=>String(season.id)===String(slide.awards?.[0]?.seasonId))} onPlayerSelect={onPlayerSelect}/>:
        slide.kind==='champion'?championContent:
+       slide.kind==='allstar'?<AllstarHeadline story={slide.story} onOpen={onOpenGame}/>:
        <MatchStorySlide story={slide.story} seasons={seasons} supabase={supabase}
          players={players} onOpenGame={onOpenGame}/>}
    </div>
