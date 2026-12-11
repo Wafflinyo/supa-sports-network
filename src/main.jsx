@@ -2,6 +2,7 @@ import PwaInstall from './PwaInstall.jsx'
 import {refreshSite} from './site-refresh.js'
 import {fantasySeasonReady} from './fantasy-scoring.js'
 import {useSeasonLeague,SeasonWorkspace,SeasonPage,SeasonTeamTools,SeasonSelector,seasonPages} from './SeasonLeague.jsx'
+import {formatPositionsPlayed} from './position-game-counts.js'
 import {aggregate,fantasyGames} from './season-data.js'
 import {PotwCommissioner,PotwTrophyCabinet} from './PlayerOfTheWeek.jsx'
 import {heatingUpForSeason} from './heating-up.js'
@@ -115,6 +116,7 @@ const perGameOnly = new Set(['battingAverage', 'onBase', 'slug', 'onBasePlusSlug
   'inningsPitched', 'agp', 'era7', 'era9', 'whip', 'baAgainst', 'obAgainst', 'slgAgainst', 'opsAgainst'])
 
 function statValue(player, key, view) {
+  if(key==='positionsPlayed')return formatPositionsPlayed(player.stats??player)
   const total = player.stats?.[key] ?? player[key]
   if (key === 'gamesPlayed' || ['heatingUpCount','hotStreaks','longestHotStreak','currentHotStreak'].includes(key)) return total ?? null
   if (view === 'Totals') return total ?? null
