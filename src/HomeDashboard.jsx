@@ -12,6 +12,7 @@ import {latestPreseasonChampionship} from './preseason-champion-feature.js';
 import {homepageHeadlineSlides} from './game-headlines.js';
 import {rollingHomepageHeadlines} from './home-headline-timeline.js';
 import HomeHeadliners from './HomeHeadliners.jsx';
+import {AllstarSchedule} from './AllstarExhibition.jsx';
 import HeadlineReadMore from './HeadlineReadMore.jsx';
 import './home-dashboard.css';
 
@@ -103,12 +104,19 @@ export default function HomeDashboard({league,go,newsItems=[],players=[],onPlaye
   // arrive, they move backwards through the five featured headline slots.
   const headlines=useMemo(()=>{
     const regular=homepageHeadlineSlides(championship,newsItems,season?.id,5,season,canPreviewHeadlines);
-    return rollingHomepageHeadlines(regular,league?.potw?.conferenceAwards||[],season?.id,5);
+    const slides=rollingHomepageHeadlines(regular,league?.potw?.conferenceAwards||[],season?.id,5);
+    const events=newsItems.filter(i=>i.category==='allstar'&&String(i.seasonId)===String(season?.id));
+    for(const story of events.slice().reverse()){
+      const index=slides.findIndex(slide=>Date.parse(slide.at||slide.story?.at||'')<=Date.parse(story.at)||slide.kind==='champion');
+      if(index<0)slides.push({id:story.id,kind:'allstar',story});else slides.splice(index,0,{id:story.id,kind:'allstar',story});
+    }
+    return slides.slice(0,5);
   },[championship,newsItems,season,canPreviewHeadlines,league?.potw?.conferenceAwards]);
   const openGame=game=>go('Schedule',null,{focus:'game',gameId:game.id});
   const openStory=story=>{
     if(story.seasonId!=null&&String(story.seasonId)!==String(league?.season?.id))
       league?.setSelected?.(story.seasonId);
+    if(story.category==='allstar'){if(story.destination==='Voting')go('Voting',null,{focus:'ballot',ballot:'allstar'});else go('Schedule',null,{focus:'game',gameId:'allstar'});return;}
     go('Schedule',null,{focus:'game',gameId:story.gameId});
   };
   const openPreseason=seasonId=>{
@@ -156,8 +164,8 @@ export default function HomeDashboard({league,go,newsItems=[],players=[],onPlaye
                 ?<TradeNewsBreakdown groups={item.tradeGroups}/>
                 :<HeadlineReadMore id={item.id} text={item.summary} limit={195}/>}
             </div>
-            <button type="button" aria-label={item.category==='preseason-champion'?'View preseason results':(['match','team-game'].includes(item.category)||(item.category==='heating'&&item.gameId&&item.playerId==null))?'View match and box score':item.playerId?'View player profile':'View transactions'}
-              onClick={()=>{if(item.category==='preseason-champion'){openPreseason(item.seasonId);}else if(['match','team-game'].includes(item.category)||(item.category==='heating'&&item.gameId&&item.playerId==null)){openStory(item);}else if(item.playerId){const p=players.find(x=>x.id===item.playerId);if(p)onPlayerSelect(p);}else go('Transactions');}}>›</button>
+            <button type="button" aria-label={item.category==='allstar'?'View All-Star '+(item.destination==='Voting'?'voting':'game'):item.category==='preseason-champion'?'View preseason results':(['match','team-game'].includes(item.category)||(item.category==='heating'&&item.gameId&&item.playerId==null))?'View match and box score':item.playerId?'View player profile':'View transactions'}
+              onClick={()=>{if(item.category==='allstar'){openStory(item);}else if(item.category==='preseason-champion'){openPreseason(item.seasonId);}else if(['match','team-game'].includes(item.category)||(item.category==='heating'&&item.gameId&&item.playerId==null)){openStory(item);}else if(item.playerId){const p=players.find(x=>x.id===item.playerId);if(p)onPlayerSelect(p);}else go('Transactions');}}>›</button>
           </article>)}
         </div>:<div className="news-item"><span className="news-mark"><Trophy size={26}/></span>
           <div><small>LEAGUE UPDATE</small><h3>Latest league news will appear here</h3><p>Official game highlights, transactions and Heating Up notices appear as they happen.</p></div>
@@ -174,9 +182,11 @@ export default function HomeDashboard({league,go,newsItems=[],players=[],onPlaye
       <section className="panel ssl-home-card ssl-home-upcoming">
         <CardTitle kicker="ON DECK" action={<button type="button" className="ssl-home-card-link" onClick={()=>go('Schedule')}>
           <span>{board.week!=null?`WEEK ${board.week}`:'FULL SCHEDULE'}</span><CalendarDays size={18}/></button>}>UPCOMING MATCHES</CardTitle>
+        {season?.schedulePublished&&Number(board.week)>=12&&<AllstarSchedule season={season} compact onClick={()=>go('Schedule',null,{focus:'game',gameId:'allstar'})}/>}
         {board.games.length?<div className="ssl-home-matchups">
           {board.games.map(game=><Matchup key={game.id} season={season} game={game} onClick={()=>openGame(game)}/>)}
         </div>:<p className="ssl-home-quiet">{season?.schedulePublished?'No upcoming regular-season matchups.':'Matchups appear here when the schedule is published.'}</p>}
+        {season?.schedulePublished&&Number(board.week)===11&&<AllstarSchedule season={season} compact onClick={()=>go('Schedule',null,{focus:'game',gameId:'allstar'})}/>}
       </section>
       <section className="panel ssl-home-card">
         <CardTitle kicker="FINAL SCORES" action={<button type="button" className="ssl-home-card-link" onClick={()=>go('Schedule')}>VIEW RESULTS <Trophy size={18}/></button>}>RECENT RESULTS</CardTitle>
