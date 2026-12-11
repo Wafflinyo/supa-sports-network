@@ -3,6 +3,7 @@ import {gamePointsForReport} from './game-points.js';
 import {preseasonChampionshipFeature} from './preseason-champion-feature.js';
 import {matchHeadline,gameOutcomeContext,pitchingNewsPerformance} from './game-headlines.js';
 import {reporterParagraph} from './reporter-copy.js';
+import {allstarNews} from './allstar-stadium-data.js';
 // Derived newsroom: headlines refresh when official reports are corrected.
 // Recorded games remain commissioner-only until their results are released.
 
@@ -150,6 +151,7 @@ export function leagueNews(seasons, players, {includeRecorded = false} = {}) {
   const pool = new Map(players.map(p => [Number(p.id), p.name]));
   const items = [];
   for (const season of seasons || []) {
+    items.push(...allstarNews(season,players));
     const teamName = id => season.teams?.find(t => t.id === id)?.name || 'the opposing team';
     for (const game of season.games || []) {
       if (!(game.stage === 'final' || (includeRecorded && game.stage === 'recorded'))) continue;
