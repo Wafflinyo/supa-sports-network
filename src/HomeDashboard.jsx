@@ -4,7 +4,7 @@ import {powerRankings} from './power-rankings.js';
 import {standings} from './season-data.js';
 import {ConferenceMark} from './ConferenceMark.jsx';
 import {matchupDisplay} from './matchup-display.js';
-import {homeWeekBoard,homeRecentResults} from './home-dashboard-data.js';
+import {homeWeekBoard,homeRecentResults,homeAllstarUpcoming} from './home-dashboard-data.js';
 import {HeatFlame} from './HeatingUpBadge.jsx';
 import {teamLogo} from './TeamIdentity.jsx';
 import {PlayerPortrait} from './PlayerPortrait.jsx';
@@ -96,6 +96,7 @@ export default function HomeDashboard({league,go,newsItems=[],players=[],onPlaye
   const gameNewsCount=new Set(newsItems.filter(item=>item.gameId).map(item=>String(item.seasonId||item.season)+':'+item.gameId)).size;
   const unreleasedNewsCount=new Set(newsItems.filter(item=>item.private&&item.gameId).map(item=>String(item.seasonId||item.season)+':'+item.gameId)).size;
   const board=useMemo(()=>homeWeekBoard(season),[season]);
+  const allstarUpcoming=homeAllstarUpcoming(season,board);
   const finals=useMemo(()=>homeRecentResults(season,6),[season]);
   const ranks=useMemo(()=>powerRankings(season),[season]);
   const table=useMemo(()=>standings(season),[season]);
@@ -181,12 +182,10 @@ export default function HomeDashboard({league,go,newsItems=[],players=[],onPlaye
     <aside className="ssl-home-sidebar" aria-label="League scoreboard and rankings">
       <section className="panel ssl-home-card ssl-home-upcoming">
         <CardTitle kicker="ON DECK" action={<button type="button" className="ssl-home-card-link" onClick={()=>go('Schedule')}>
-          <span>{board.week!=null?`WEEK ${board.week}`:'FULL SCHEDULE'}</span><CalendarDays size={18}/></button>}>UPCOMING MATCHES</CardTitle>
-        {season?.schedulePublished&&Number(board.week)>=12&&<AllstarSchedule season={season} compact onClick={()=>go('Schedule',null,{focus:'game',gameId:'allstar'})}/>}
-        {board.games.length?<div className="ssl-home-matchups">
+          <span>{allstarUpcoming?'ALL-STAR BREAK':board.week!=null?`WEEK ${board.week}`:'FULL SCHEDULE'}</span><CalendarDays size={18}/></button>}>UPCOMING MATCHES</CardTitle>
+        {allstarUpcoming?<AllstarSchedule season={season} compact onClick={()=>go('Schedule',null,{focus:'game',gameId:'allstar'})}/>:board.games.length?<div className="ssl-home-matchups">
           {board.games.map(game=><Matchup key={game.id} season={season} game={game} onClick={()=>openGame(game)}/>)}
         </div>:<p className="ssl-home-quiet">{season?.schedulePublished?'No upcoming regular-season matchups.':'Matchups appear here when the schedule is published.'}</p>}
-        {season?.schedulePublished&&Number(board.week)===11&&<AllstarSchedule season={season} compact onClick={()=>go('Schedule',null,{focus:'game',gameId:'allstar'})}/>}
       </section>
       <section className="panel ssl-home-card">
         <CardTitle kicker="FINAL SCORES" action={<button type="button" className="ssl-home-card-link" onClick={()=>go('Schedule')}>VIEW RESULTS <Trophy size={18}/></button>}>RECENT RESULTS</CardTitle>

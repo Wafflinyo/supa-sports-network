@@ -32,6 +32,19 @@ export function homeWeekBoard(season){
   });
   return {week,games,total:all.length};
 }
+// All-Star break takes precedence over Week 12 while the exhibition is pending.
+// Until the exhibition has its own result workflow, a publicly released
+// Week 12 (or later) regular-season result marks the break as passed.
+export function homeAllstarUpcoming(season,board=homeWeekBoard(season)){
+  if(!season?.schedulePublished||season.status==='archived'||season.status==='postseason'||season.status==='retention'||season.status==='offseason')return false;
+  const regular=(season.games||[]).filter(g=>g.phase==='regular');
+  const week11=regular.filter(g=>Number(g.week)===11);
+  if(!week11.length||week11.some(isPending))return false;
+  if(board.week!=null&&Number(board.week)<12)return false;
+  if(['final','cancelled'].includes(season.allstarEvent?.stage))return false;
+  if(regular.some(g=>Number(g.week)>=12&&g.stage==='final'&&releasedAtMs(g)!==null))return false;
+  return true;
+}
 export function homeRecentResults(season,limit=6){
   const released=(season?.games||[]).map((game,index)=>({game,index}))
     .filter(({game})=>['regular','postseason','playoffs'].includes(game.phase) &&

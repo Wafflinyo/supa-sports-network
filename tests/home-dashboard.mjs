@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {homeWeekBoard,homeRecentResults} from '../src/home-dashboard-data.js';
+import {homeWeekBoard,homeRecentResults,homeAllstarUpcoming} from '../src/home-dashboard-data.js';
 
 const now=Date.parse('2026-11-03T18:00:00Z');
 const ancient=Date.parse('2026-01-01T12:00:00Z');
@@ -70,3 +70,17 @@ season.games.push({id:'postseason-1',phase:'postseason',stage:'final',
   away:'a',home:'b',releasedAt:new Date(now+100000).toISOString(),result:{scores}});
 assert.deepEqual(homeRecentResults(season).map(g=>g.id),['postseason-1']);
 console.log('PASS: immediate week rollover, six persistent latest-week results, private embargo and postseason results');
+
+const breakSeason={schedulePublished:true,status:'regular',games:[...fixtures(11),...fixtures(12)]};
+assert.equal(homeAllstarUpcoming(breakSeason),false,'Week 11 is still ongoing');
+breakSeason.games=breakSeason.games.map(g=>g.week===11?{...g,stage:'final',releasedAt:new Date(now).toISOString()}:g);
+assert.equal(homeWeekBoard(breakSeason).week,12);
+assert.equal(homeAllstarUpcoming(breakSeason),true,'All-Star exhibition takes priority over Week 12');
+breakSeason.allstarEvent={stadium:'Mario Stadium',finalizedAt:new Date(now).toISOString()};
+assert.equal(homeAllstarUpcoming(breakSeason),true,'Venue draw and roster selection do not end the exhibition');
+breakSeason.games[6]={...breakSeason.games[6],stage:'recorded'};
+assert.equal(homeAllstarUpcoming(breakSeason),true,'Private Week 12 report must not end the public break');
+assert.equal(homeAllstarUpcoming({...breakSeason,allstarEvent:{stage:'final'}}),false,'Completed exhibition returns to normal upcoming fixtures');
+breakSeason.games[6]={...breakSeason.games[6],stage:'final',releasedAt:new Date(now).toISOString(),result:{scores}};
+assert.equal(homeAllstarUpcoming(breakSeason),false,'Public Week 12 play marks the break as passed until exhibition results workflow exists');
+console.log('PASS: All-Star break priority and resumption of regular-season fixtures');
