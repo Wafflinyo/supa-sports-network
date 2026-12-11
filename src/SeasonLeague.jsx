@@ -1174,7 +1174,7 @@ export function RosterManager({ league: l, focus=null }) {
               {!editable&&<p className="roster-lock-status">{g.stage==='recorded'||g.stage==='final'||g.lockedAt?'Lineup locked after result upload.':'Lineup edits are unavailable for this game.'}</p>}
             </section>;
               })}
-            </ScheduleWeekGroup>{group.key==='regular:11'&&<AllstarSchedule season={s}/>}</React.Fragment>)}
+            </ScheduleWeekGroup>)}
           </div>
         </>}
       </Box>
@@ -1433,7 +1433,7 @@ function Schedule({ league: l, commissioner = false }) {
       ) : (
         <div className="ssl-week-collection" ref={weekListRef}>
           <ScheduleWeekControls containerRef={weekListRef}/>
-          {weekGroups.map(group=><React.Fragment key={group.key}><ScheduleWeekGroup group={group} initiallyOpen={group.key===expandedWeek}>
+          {weekGroups.map(group=><ScheduleWeekGroup key={group.key} group={group} initiallyOpen={group.key===expandedWeek} after={group.key==='regular:11'?<AllstarSchedule season={s}/>:null}>
             {group.games.map(g=><section key={g.id} className="panel season-game" id={'ssl-schedule-game-'+g.id} style={{scrollMarginTop:125}}>
             <div>
               <small className="ssl-matchup-week-label">
