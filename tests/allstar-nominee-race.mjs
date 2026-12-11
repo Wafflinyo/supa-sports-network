@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {PGlite} from '@electric-sql/pglite';
+import {stadiumStats,allstarNews} from '../src/allstar-stadium-data.js';
 import {displayAllstarRanks} from '../src/allstar-display-ranks.js';
 import {gamePointsForReport} from '../src/game-points.js';
 const db=new PGlite();
@@ -20,7 +21,7 @@ create function league_private.current_access() returns jsonb language sql stabl
 create table public.league_profiles(user_id uuid primary key,username text);
 create function auth.jwt() returns jsonb language sql stable as $$select coalesce(nullif(current_setting('request.jwt.claims',true),''),'{}')::jsonb$$;
 create function auth.uid() returns uuid language sql stable as $$select nullif(auth.jwt()->>'sub','')::uuid$$;
-create table league_private.ssl_season_states(id uuid primary key,state jsonb);
+create table league_private.ssl_season_states(id uuid primary key,state jsonb,number integer default 1);
 create function league_private.ssl_manage(op text,target uuid,payload jsonb) returns jsonb language sql as $$select '{"ok":true}'::jsonb$$;
 grant execute on function league_private.ssl_manage(text,uuid,jsonb) to authenticated;
 create function public.ssl_manage(operation text,season uuid default null,payload jsonb default '{}'::jsonb) returns jsonb language sql as $$select league_private.ssl_manage(operation,season,payload)$$;
@@ -34,6 +35,7 @@ await db.exec(readFileSync(new URL('../supabase/migrations/20261208213000_ssl_al
 await db.exec(readFileSync(new URL('../supabase/migrations/20261210151500_ssl_allstar_gm_pitcher_votes.sql',import.meta.url),'utf8'));
 await db.exec(readFileSync(new URL('../supabase/migrations/20261210154500_ssl_allstar_all_rank_runoffs.sql',import.meta.url),'utf8'));
 await db.exec(readFileSync(new URL('../supabase/migrations/20261210160000_ssl_allstar_cutoff_only_runoffs.sql',import.meta.url),'utf8'));
+await db.exec(readFileSync(new URL('../supabase/migrations/20261210204000_ssl_allstar_exhibition.sql',import.meta.url),'utf8'));
 const q=async(sql,params=[])=> (await db.query(sql,params)).rows;
 const get=async()=> (await q('select public.ssl_allstar_read($1) as r',[season]))[0].r;
 const sample=[
@@ -191,5 +193,22 @@ assert.equal((await get()).runoffGroups.galaxy.length,1);
 await logout();
 const sampleRanks=Array.from({length:12},(_,i)=>({player:i+1,rank:i===9?9:i>=10?i:i+1,cutoffTie:i===8||i===9}));
 assert.deepEqual(displayAllstarRanks(sampleRanks,id=>String(id)).map(r=>r.displayRank),[1,2,3,4,5,6,7,8,9,9,10,11]);
+// Venue draw must be delayed, persisted and independent of an unresolved cutoff runoff.
+await q("update league_private.ssl_season_states set state=state||$2::jsonb where id=$1",[season,JSON.stringify({picks:[{kind:'stage',team:'a',stage:'Mario Stadium'},{kind:'stage',team:'b',stage:'DK Jungle'}]})]);
+await q("update league_private.ssl_allstar_windows set opened_at=now()-interval '48 hours 10 minutes',closes_at=now()-interval '10 minutes' where season=$1",[season]);
+assert.equal((await q('select league_private.ssl_allstar_draw_due_venues() n'))[0].n,0);
+let event=(await q('select public.ssl_allstar_events() r'))[0].r[0];
+assert.equal(event.stadium,null);assert.deepEqual(event.rosters,{});assert.equal(event.finalizedAt,null);
+await q("update league_private.ssl_allstar_windows set opened_at=now()-interval '49 hours',closes_at=now()-interval '1 hour' where season=$1",[season]);
+assert.equal((await q('select league_private.ssl_allstar_draw_due_venues() n'))[0].n,1);
+event=(await q('select public.ssl_allstar_events() r'))[0].r[0];
+assert.ok(['Mario Stadium','DK Jungle'].includes(event.stadium));assert.equal(event.eligibleCount,2);
+assert.equal((await q('select league_private.ssl_allstar_draw_due_venues() n'))[0].n,0);
+assert.deepEqual((await q('select public.ssl_allstar_events() r'))[0].r[0],event);
+await db.exec('set role anon');await assert.rejects(q('select * from league_private.ssl_allstar_venues'),/permission denied/);assert.equal((await q('select public.ssl_allstar_events() r'))[0].r[0].stadium,event.stadium);await db.exec('reset role');
+const game={phase:'regular',stage:'final',week:1,home:'a',away:'b',releasedAt:'2026-10-01T00:00:00Z',result:{scores:{a:5,b:0},players:[{player:1,team:'a',stats:{runs:5,rbi:4,homeRuns:2,doublePlays:1}},{player:26,team:'b',stats:{runs:0,rbi:0,homeRuns:0,triplePlays:1}}]}};
+const stadiumSeason={id:'fixture',name:'Season 1',teams:[{id:'a',name:'A'},{id:'b',name:'B'}],picks:[{kind:'stage',team:'a',stage:'Mario Stadium'},{kind:'stage',team:'b',stage:'DK Jungle'}],games:[game,{...game,stage:'recorded'},{...game,phase:'preseason'},{...game,phase:'allstar'}],allstarEvent:{...event,seasonNumber:1,stadium:'Mario Stadium',hostName:'A'}};
+const venue=stadiumStats(stadiumSeason).find(r=>r.stadium==='Mario Stadium');assert.equal(venue.gp,1);assert.equal(venue.totals.runs,5);assert.equal(venue.totals.shutouts,1);assert.equal(venue.totals.homeRuns,2);assert.equal(venue.totals.doublePlays,1);assert.equal(venue.totals.triplePlays,1);
+assert.ok(allstarNews(stadiumSeason).some(r=>r.id.startsWith('allstar-stadium:')));assert.ok(!allstarNews(stadiumSeason).some(r=>r.id.startsWith('allstar-rosters:')));
 await db.close();
 console.log('All-Star voting, cutoff-only revotes, and sequential alphabetical rankings passed');
