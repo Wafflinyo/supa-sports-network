@@ -38,3 +38,25 @@ if(filtered.length){
   'Searching must restart the visible ranking at 1');
 }
 console.log('PASS: Player Stats and Player Data show 1-based, contiguous positions after filtering or sorting');
+
+import {addPositionGame,formatPositionsPlayed} from '../src/position-game-counts.js';
+import {aggregate} from '../src/season-data.js';
+import {preseasonPlayerStats} from '../src/preseason-game-data.js';
+const stat={};
+addPositionGame(stat,['SS','P','SS']);
+addPositionGame(stat,['SS','1B']);
+addPositionGame(stat,['SS','1B','P']);
+addPositionGame(stat,['SS']);
+assert.equal(formatPositionsPlayed(stat),'SS (4), P (2), 1B (2)');
+assert.equal(formatPositionsPlayed({}), '—');
+assert.equal(formatPositionsPlayed(addPositionGame({},'CF, P, CF')),'P (1), CF (1)');
+const game=(positions,stage='final')=>({stage,result:{players:[{player:1,team:'a',positions,stats:{runs:0}}]}});
+const result=aggregate({games:[game(['CF','CF','P']),game(['CF','SS']),game(['P']),game(['CF']),game(['RF'],'recorded')]})[1];
+assert.equal(result.gamesPlayed,4);
+assert.equal(formatPositionsPlayed(result),'CF (3), P (2), SS (1)');
+assert.deepEqual(result.positionsPlayed,['CF','P','SS']);
+const fixture=positions=>({gameId:positions,home:'A',away:'B',homeScore:1,awayScore:0,fields:[],players:[[1,true,positions,{}]]});
+const pre=preseasonPlayerStats([fixture('P, C, P'),fixture('C'),fixture('C, SS')])[0].stats;
+assert.equal(pre.gamesPlayed,3);
+assert.equal(formatPositionsPlayed(pre),'C (3), P (1), SS (1)');
+console.log('PASS: positions counted once per game, sorted by usage, private reports excluded, preseason isolated');
