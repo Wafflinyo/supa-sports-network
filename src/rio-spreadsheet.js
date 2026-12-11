@@ -1,6 +1,5 @@
 // Read both LibreOffice ODS and Excel XLSX as the same dense worksheet arrays.
 // No Game Info name edits or spreadsheet conversion are needed.
-import JSZip from 'jszip';
 const TABLE="urn:oasis:names:tc:opendocument:xmlns:table:1.0";
 const OFFICE="urn:oasis:names:tc:opendocument:xmlns:office:1.0";
 const TEXT="urn:oasis:names:tc:opendocument:xmlns:text:1.0";
@@ -58,6 +57,7 @@ export async function loadRioSheets(file){
     throw Error("Choose a Project Rio ODS or XLSX file under 10 MB.");
   const bytes=await file.arrayBuffer();
   if(lower.endsWith(".ods")){
+    const JSZip=(await import('jszip')).default;
     const zip=await JSZip.loadAsync(bytes);
     const entry=zip.file("content.xml");
     if(!entry)throw Error("This ODS does not contain content.xml.");

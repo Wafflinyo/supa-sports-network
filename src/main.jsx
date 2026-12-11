@@ -20,18 +20,15 @@ import {visibleGamePointFields} from './game-point-columns.js'
 import {playerCurrentTeamName} from './player-current-team.js'
 import gameData from './player-data.json'
 import {pitcherPriorityFor} from './player-roles.js'
-import React, { useEffect, useMemo, useState } from 'react'
+import React, { lazy, Suspense, useEffect, useMemo, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { createClient } from '@supabase/supabase-js'
 import { ArrowDown, ArrowUp, CalendarDays, Menu, Search, Shield, Trophy, RefreshCw, X } from 'lucide-react'
 import playerPool from './players.json'
 import gamesPlayed from './games-played.json'
 
-import { FantasyLeague, FantasyRules } from './FantasyHub.jsx'
 import { visibleLeagueTabs, canViewLeaguePage } from './navigation.js'
-import LeagueRules from './LeagueRules.jsx'
 import { AccountDialog } from './LeagueAccount.jsx'
-import PlayerProfile from './PlayerProfile.jsx'
 import {PlayerProfileContext} from './PlayerProfileLink.jsx'
 import MyDraftTeam from './MyDraftTeam.jsx'
 import {OfficialTeams,TeamSetup,CommissionerWorkspace,teamLogo} from './TeamIdentity.jsx'
@@ -40,6 +37,11 @@ import {createLeagueAuthStorage} from './league-auth-storage.js'
 import './styles.css'
 import './mobile.css'
 import './site-refresh.css'
+
+const FantasyLeague=lazy(()=>import('./FantasyHub.jsx').then(m=>({default:m.FantasyLeague})))
+const FantasyRules=lazy(()=>import('./FantasyHub.jsx').then(m=>({default:m.FantasyRules})))
+const LeagueRules=lazy(()=>import('./LeagueRules.jsx'))
+const PlayerProfile=lazy(()=>import('./PlayerProfile.jsx'))
 
 const url = import.meta.env.VITE_SUPABASE_URL || connection.url
 const key = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY || connection.publishableKey
@@ -183,8 +185,8 @@ function App() {
   const hotIds=useMemo(()=>new Set(Object.entries(seasonHeating.players).filter(([,r])=>r.currentHotStreak>0).map(([id])=>Number(id))),[seasonHeating])
   const newsItems=useMemo(()=>leagueNews(seasonLeague.seasons,playerPool,{includeRecorded:!!session&&access.role==='commissioner'}),[seasonLeague.seasons,session,access.role])
   const players=useMemo(()=>basePlayers.map(p=>{const base=seasonStats[p.id],heat=seasonHeating.players[p.id];const stats=base?{...base,...(heat||{})}:heat;return {...p,...stats,stats,team:playerCurrentTeamName(seasonLeague.season,p.id),perGame:base?Object.fromEntries(Object.entries(base).filter(([,v])=>typeof v==='number').map(([k,v])=>[k,perGameOnly.has(k)&&k!=='inningsPitched'?v:v/base.gamesPlayed])):null}}),[seasonStats,seasonLeague.season,seasonHeating])
-  const careerSeasons=useMemo(()=>seasonLeague.seasons.map(s=>({id:s.id,playerStats:aggregate(s)})),[seasonLeague.seasons])
-  const liveGames=useMemo(()=>fantasyGames(seasonLeague.seasons),[seasonLeague.seasons])
+  const careerSeasons=useMemo(()=>selectedPlayer?seasonLeague.seasons.map(s=>({id:s.id,playerStats:s===seasonLeague.season?seasonStats:aggregate(s)})):[],[seasonLeague.seasons,seasonLeague.season,seasonStats,!!selectedPlayer])
+  const liveGames=useMemo(()=>page==='Sluggers Fantasy'?fantasyGames(seasonLeague.seasons):[],[seasonLeague.seasons,page])
   const fantasyEligible=new Set(Object.values(seasonLeague.seasons.find(s=>s.status!=='archived')?.rosters||{}).flat())
   const [commissionerTab,setCommissionerTab]=useState('Season Management')
   const isCommissioner = Boolean(session && access.role === 'commissioner')
@@ -222,8 +224,8 @@ function App() {
   }, [])
   useEffect(() => {
     if (!supabase || !session) { setLeagues([]); setSelectedLeague(null); return }
-    loadLeagues()
-  }, [session?.user?.id])
+    if(page==='Sluggers Fantasy')loadLeagues()
+  }, [session?.user?.id,page])
   useEffect(() => {
     if (!session || !supabase) { setAccess({role:'viewer'}); return }
     let live=true
@@ -306,7 +308,7 @@ function App() {
       {page === 'Home' && <HomeDashboard league={seasonLeague} go={go}
         newsItems={newsItems} players={players} onPlayerSelect={setSelectedPlayer}
         canPreviewHeadlines={isCommissioner}/>}
-      {page === 'League Rules' && <LeagueRules/>}
+      {page === 'League Rules' && <Suspense fallback={<p role="status">Loading league rules…</p>}><LeagueRules/></Suspense>}
       {page === 'Player Data' && <><button className="outline-btn" onClick={()=>go('Player Stats')}>BACK TO PLAYER STATS</button><PlayerData seasons={seasonLeague.seasons}/></>}
       {page === 'Player Stats' && <>
         <div className="page-heading"><span className="eyebrow dark">THE PLAYER POOL</span><h1>PLAYER STATS</h1><p>{players.length} players from the supplied master sheet. Game statistics will appear after verified results are uploaded.</p></div>
@@ -320,15 +322,15 @@ function App() {
       </>}
       {page === 'Sluggers Fantasy' && <>
         <div className="page-heading fantasy-heading"><span className="eyebrow dark">PLAY WITH FRIENDS</span><h1>SLUGGERS FANTASY</h1><p>Draft your team, set your weekly lineup, and follow head-to-head matchups.</p><button className="outline-btn rules-toggle" onClick={() => setRulesOpen(!rulesOpen)} aria-expanded={rulesOpen} aria-controls="fantasy-rules">{rulesOpen ? 'HIDE' : 'FANTASY'} RULES & POINT SYSTEM</button></div>
-        {rulesOpen && <FantasyRules/>}
+        {rulesOpen && <Suspense fallback={<p role="status">Loading fantasy rules…</p>}><FantasyRules/></Suspense>}
         {!session ? <div className="panel gateway"><div className="gateway-icon">★</div><h2>YOUR LEAGUE IS WAITING</h2><p>Sign in with your username to create a fantasy league or join one with an invite code.</p><button className="red-btn" onClick={() => setAuthOpen(true)}>SIGN IN TO FANTASY</button>{!supabase && <p className="setup-note">Account setup is pending for this site.</p>}</div> :
-          <div className="fantasy-layout"><aside className="panel league-sidebar"><SectionTitle kicker="YOUR FANTASY">LEAGUES</SectionTitle>{leagues.map(l => <button key={l.id} className={`league-choice ${selectedLeague?.id === l.id ? 'selected' : ''}`} onClick={() => setSelectedLeague(l)}><span>★</span>{l.name}</button>)}{!leagues.length && <p className="muted">No leagues yet. Create one or enter an invite code.</p>}<form onSubmit={createLeague}><label htmlFor="league-name">CREATE A LEAGUE</label><input id="league-name" required maxLength={60} value={leagueName} onChange={e => setLeagueName(e.target.value)} placeholder="League name"/><label htmlFor="league-size">NUMBER OF TEAMS</label><select id="league-size" value={leagueSize} onChange={e=>setLeagueSize(Number(e.target.value))}>{[6,8,10].map(n=><option key={n} value={n}>{n} teams</option>)}</select><button disabled={busy || !fantasySeasonReady(seasonLeague.seasons[0])} className="red-btn">CREATE LEAGUE</button>{!fantasySeasonReady(seasonLeague.seasons[0])&&<p className="muted">Fantasy creation opens after the SSL draft and all twelve rosters are complete, and closes when the regular season ends.</p>}</form><form onSubmit={joinLeague}><label htmlFor="invite-code">JOIN WITH A CODE</label><input id="invite-code" required value={joinCode} onChange={e => setJoinCode(e.target.value)} placeholder="Invite code"/><button disabled={busy} className="outline-btn">JOIN LEAGUE</button></form></aside><div className="panel fantasy-main">{selectedLeague ? <FantasyLeague key={selectedLeague.id} initialLeague={selectedLeague} user={session.user} supabase={supabase} players={players} liveGames={liveGames} eligibleIds={fantasyEligible} sslSeasons={seasonLeague.seasons} onLeagueRefresh={loadLeagues}/> : <Empty icon={Trophy} title="Create or join a league">Your fantasy league will appear here.</Empty>}</div></div>}{message && <p className="inline-message" role="status">{message}</p>}
+          <div className="fantasy-layout"><aside className="panel league-sidebar"><SectionTitle kicker="YOUR FANTASY">LEAGUES</SectionTitle>{leagues.map(l => <button key={l.id} className={`league-choice ${selectedLeague?.id === l.id ? 'selected' : ''}`} onClick={() => setSelectedLeague(l)}><span>★</span>{l.name}</button>)}{!leagues.length && <p className="muted">No leagues yet. Create one or enter an invite code.</p>}<form onSubmit={createLeague}><label htmlFor="league-name">CREATE A LEAGUE</label><input id="league-name" required maxLength={60} value={leagueName} onChange={e => setLeagueName(e.target.value)} placeholder="League name"/><label htmlFor="league-size">NUMBER OF TEAMS</label><select id="league-size" value={leagueSize} onChange={e=>setLeagueSize(Number(e.target.value))}>{[6,8,10].map(n=><option key={n} value={n}>{n} teams</option>)}</select><button disabled={busy || !fantasySeasonReady(seasonLeague.seasons[0])} className="red-btn">CREATE LEAGUE</button>{!fantasySeasonReady(seasonLeague.seasons[0])&&<p className="muted">Fantasy creation opens after the SSL draft and all twelve rosters are complete, and closes when the regular season ends.</p>}</form><form onSubmit={joinLeague}><label htmlFor="invite-code">JOIN WITH A CODE</label><input id="invite-code" required value={joinCode} onChange={e => setJoinCode(e.target.value)} placeholder="Invite code"/><button disabled={busy} className="outline-btn">JOIN LEAGUE</button></form></aside><div className="panel fantasy-main">{selectedLeague ? <Suspense fallback={<p role="status">Loading fantasy league…</p>}><FantasyLeague key={selectedLeague.id} initialLeague={selectedLeague} user={session.user} supabase={supabase} players={players} liveGames={liveGames} eligibleIds={fantasyEligible} sslSeasons={seasonLeague.seasons} onLeagueRefresh={loadLeagues}/></Suspense> : <Empty icon={Trophy} title="Create or join a league">Your fantasy league will appear here.</Empty>}</div></div>}{message && <p className="inline-message" role="status">{message}</p>}
       </>}
 
     </main>
     <PwaInstall/>
     <footer><div className="container footer-inner"><span>SLUGGERS <b>SUPA</b> LEAGUE</span><small>LEAGUE DATA AND FANTASY HUB</small></div></footer>
-    {selectedPlayer && <PlayerProfile careerSeasons={careerSeasons} fullSeasons={seasonLeague.seasons} includeRecorded={false} player={players.find(p=>p.id===selectedPlayer.id)||selectedPlayer} PlayerAvatar={PlayerAvatar} onClose={() => setSelectedPlayer(null)}/>}
+    {selectedPlayer && <Suspense fallback={<p role="status" className="panel">Loading player profile…</p>}><PlayerProfile careerSeasons={careerSeasons} fullSeasons={seasonLeague.seasons} includeRecorded={false} player={players.find(p=>p.id===selectedPlayer.id)||selectedPlayer} PlayerAvatar={PlayerAvatar} onClose={() => setSelectedPlayer(null)}/></Suspense>}
     {authOpen && <AccountDialog supabase={supabase} session={session} onClose={() => setAuthOpen(false)} onKeepSignedIn={value=>authStorage?.setKeepSignedIn(value)} onAccess={next=>{setAccess(next);if(next.role==='gm')setTeamWelcomeSeen(false)}}/>}
     {isGM&&Number.isFinite(Number(access.slot))&&
       <GmAchievementNotifications
