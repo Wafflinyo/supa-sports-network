@@ -1,4 +1,5 @@
 import gameRecords from './preseason-game-records.json' with {type:'json'};
+import {addPositionGame} from './position-game-counts.js';
 import {isSeasonOne} from './preseason-season-identity.js';
 import {gamePointsForReport} from './game-points.js';
 import {pitchingShutoutBonuses,pitcherShutoutStats} from './pitching-shutout.js';
@@ -64,7 +65,7 @@ export function preseasonPlayerStats(games=gameRecords){
         const field=game.fields[Number(key)];
         if(field && typeof value==='number')stats[field]=value;
       }
-      stats.positionsPlayed=positions.split(',').map(x=>x.trim());
+      stats.positionsPlayed=String(positions??'').split(',').map(x=>x.trim());
       stats.mvps=Number(game.mvp===playerId);
       stats.gamesPlayed=1;
       if(typeof stats.inningsPitched==='number')stats.outs=Math.round(stats.inningsPitched*3);
@@ -77,7 +78,7 @@ export function preseasonPlayerStats(games=gameRecords){
       if(!row){row={playerId,playerName:game.playerNames?.[String(playerId)]||null,teamName,stats:{gamesPlayed:0,positionsPlayed:[]},_games:[]};byPlayer.set(key,row)}
       add(row.stats,stats);
       row.stats.gamesPlayed+=1;
-      row.stats.positionsPlayed=[...new Set([...row.stats.positionsPlayed,...stats.positionsPlayed])];
+      addPositionGame(row.stats,stats.positionsPlayed);
       row._games.push({gameId:game.gameId,stats});
     }
   }
