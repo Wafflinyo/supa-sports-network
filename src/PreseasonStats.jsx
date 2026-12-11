@@ -2,6 +2,7 @@ import React,{useMemo,useState} from 'react'
 import playerPool from './players.json'
 import {allPreseasonGames,preseasonPlayerStats,preseasonTeamStats} from './preseason-game-data.js'
 import {PlayerPortrait} from './PlayerPortrait.jsx'
+import {formatPositionsPlayed} from './position-game-counts.js'
 import {visibleGamePointFields} from './game-point-columns.js'
 import './preseason-stats.css'
 
@@ -56,6 +57,7 @@ const statGroups = {
 const rateKeys=new Set(['battingAverage','onBase','slug','onBasePlusSlug','starSlug','inningsPitched','agp','era7','era9','whip','baAgainst','obAgainst','slgAgainst','opsAgainst'])
 const ratePrecision=new Set(['battingAverage','onBase','slug','onBasePlusSlug','starSlug','era7','era9','whip','baAgainst','obAgainst','slgAgainst','opsAgainst'])
 function renderValue(row,key,view){
+  if(key==='positionsPlayed')return formatPositionsPlayed(row.stats)
   const value=row.stats?.[key]
   if(value==null)return rateKeys.has(key)?'—':0
   if(key==='positionsPlayed')return Array.isArray(value)?value.join(', '):value
@@ -80,10 +82,10 @@ export default function PreseasonStats({season}){
     const q=query.trim().toLowerCase()
     const filtered=rows.filter(row=>(!q||row.teamName.toLowerCase().includes(q)||
       (row.playerId&&(byId.get(String(row.playerId))?.name||row.playerName||'').toLowerCase().includes(q))))
-    const cell=(row,key)=>key==='name'?byId.get(String(row.playerId))?.name||row.playerName||'':key==='team'?row.teamName:row.stats[key]??0
+    const cell=(row,key)=>key==='positionsPlayed'?formatPositionsPlayed(row.stats):key==='name'?byId.get(String(row.playerId))?.name||row.playerName||'':key==='team'?row.teamName:row.stats[key]??0
     if(sort)filtered.sort((a,b)=>{
-      const aa=view==='Averages per Game'&&sort.key!=='name'&&sort.key!=='team'?a.perGame?.[sort.key]??0:cell(a,sort.key)
-      const bb=view==='Averages per Game'&&sort.key!=='name'&&sort.key!=='team'?b.perGame?.[sort.key]??0:cell(b,sort.key)
+      const aa=view==='Averages per Game'&&sort.key!=='name'&&sort.key!=='team'&&sort.key!=='positionsPlayed'?a.perGame?.[sort.key]??0:cell(a,sort.key)
+      const bb=view==='Averages per Game'&&sort.key!=='name'&&sort.key!=='team'&&sort.key!=='positionsPlayed'?b.perGame?.[sort.key]??0:cell(b,sort.key)
       const result=typeof aa==='number'&&typeof bb==='number'?aa-bb:String(aa).localeCompare(String(bb))
       return sort.desc?-result:result
     })

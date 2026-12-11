@@ -5,6 +5,7 @@ import {resolveRioTeam,validateRioMatchup} from './rio-team-mapping.js';
 import {customGameScore} from './ssl-game-score.js';
 import {gamePointsForReport} from './game-points.js';
 import {pitchingShutoutBonuses,pitcherShutoutStats} from './pitching-shutout.js';
+import {addPositionGame} from './position-game-counts.js';
 export const positions = ["P", "C", "1B", "2B", "3B", "SS", "LF", "CF", "RF"];
 export const rosterOf = (s, t) => s?.rosters?.[t] || [];
 export const validLineup = (s, t, l) => {
@@ -71,9 +72,7 @@ export function aggregate(season) {
         st.combinedShutouts=(st.combinedShutouts||0)+counts.combinedShutouts;
       }
       for(const key of ['ogp','dgp','pgp','tgp'])st[key]=Math.round(((st[key]||0)+gp[key]+Number.EPSILON)*100)/100;
-      st.positionsPlayed = [
-        ...new Set([...st.positionsPlayed, ...(p.positions || [])]),
-      ];
+      addPositionGame(st,p.positions);
       stats[p.player] = st;
     }
   }

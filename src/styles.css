@@ -231,3 +231,5 @@
 .auth-modal .account-remember-option input[type=checkbox]{width:19px;height:19px;
  min-width:19px;min-height:19px;flex:0 0 19px;padding:0;margin:0;accent-color:#d9232e}
 .auth-modal .account-remember-option span{white-space:normal}
+
+.regular-player-stats td.position-counts-cell{white-space:normal;overflow-wrap:normal;word-break:normal;font-variant-numeric:tabular-nums}
