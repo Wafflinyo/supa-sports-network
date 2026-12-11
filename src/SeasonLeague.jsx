@@ -44,6 +44,7 @@ import pool from "./players.json";
 import { teamLogo } from "./TeamIdentity.jsx";
 import { ConferenceMark } from './ConferenceMark.jsx';
 import {publicLeagueSeasons} from './public-league-view.js';
+import {mergeLeagueSnapshot,keepIfEqual} from './league-load-state.js';
 import { PlayerPortrait } from "./PlayerPortrait.jsx";
 import {PlayerProfileLink} from './PlayerProfileLink.jsx';
 import {HeatMark} from './HeatingUpBadge.jsx';
@@ -124,110 +125,110 @@ export function useSeasonLeague(supabase, access, publicSupabase = null) {
   const visibleSeasons = access.signedIn ? seasons : guestSeasons;
   const season = visibleSeasons.find(s => s.id === selected) || visibleSeasons[0] || null;
   const refreshToken = useRef(0);
-  async function refresh() {
-    // Guests must use a session-free client. Signing out must never hide
-    // publicly released results or depend on a prior authenticated session.
+  const flight = useRef(null);
+  const refresh = useCallback((options={}) => {
+    // A slow mobile connection must not have its response discarded every
+    // eight seconds. Ordinary polls share the in-flight request; writes
+    // explicitly request a new snapshot after their transaction commits.
+    if(flight.current&&!options.force)return flight.current.promise;
     const reader = access.signedIn ? supabase : (publicSupabase || supabase);
-    if (!reader) return;
-    const token = ++refreshToken.current;
-    const r = await reader.rpc("ssl_seasons");
-    if (token !== refreshToken.current) return;
-    if (r.error) {
-      setError(r.error.message);
-      return;
-    }
-    // Keep the lottery timeline identical on devices whose local clocks differ.
-    const serverTime = Date.parse((r.data || [])[0]?.serverNow || '');
-    if (Number.isFinite(serverTime)) {
-      serverOffsetMs.current = serverTime - Date.now();
-      setNow(Date.now() + serverOffsetMs.current);
-    }
-    // Public, separate exhibition results; NEVER change the live draft season state.
-    const rawSeasons = Array.isArray(r.data) ? r.data : [];
-    const ids=rawSeasons.map(s=>s.id).filter(Boolean);
-    let bySeason=new Map();
-    const publicLoadErrors=[];
-    if(ids.length){
-      const tournament=await reader.from('ssl_preseason_results')
-        .select('season_id,match_key,team_a,team_b,score_a,score_b,recorded_at')
-        .in('season_id',ids);
-      if(tournament.error)publicLoadErrors.push('Preseason bracket: '+tournament.error.message);
-      if(!tournament.error){
-        for(const result of tournament.data||[]){
-          const rows=bySeason.get(result.season_id)||[];
-          rows.push(result);
-          bySeason.set(result.season_id,rows);
+    if(!reader)return Promise.resolve();
+    const token=++refreshToken.current;
+    const current=()=>token===refreshToken.current;
+    const run=async()=>{
+      try{
+        const r=await reader.rpc("ssl_seasons");
+        if(!current())return;
+        if(r.error){setError(r.error.message);return;}
+        const rawSeasons=Array.isArray(r.data)?r.data:[];
+        const ids=rawSeasons.map(s=>s.id).filter(Boolean);
+        const targetSeason=selected||rawSeasons[0]?.id;
+        const serverTime=Date.parse(rawSeasons[0]?.serverNow||'');
+        if(Number.isFinite(serverTime)){
+          serverOffsetMs.current=serverTime-Date.now();
+          setNow(Date.now()+serverOffsetMs.current);
         }
-      }
-    }
-    // Publicly released preseason box-score payloads are independent of
-    // regular-season results. The RPC never exposes private staged uploads.
-    let published=[];
-    if(ids.length){
-      const reports=await reader.rpc('ssl_preseason_published_reports',{target_season:null});
-      if(reports.error)publicLoadErrors.push('Released preseason box scores: '+reports.error.message);
-      if(!reports.error&&Array.isArray(reports.data))published=reports.data;
-    }
-    const releasedBySeason=new Map();
-    for(const report of published){
-      const key=String(report.seasonId||'');
-      if(!ids.some(id=>String(id)===key))continue;
-      const a=releasedBySeason.get(key)||[];
-      if(report.compact?.players)a.push(report.compact);
-      releasedBySeason.set(key,a);
-    }
-    const eventResponse=await reader.rpc('ssl_allstar_events');
-    const events=new Map((!eventResponse.error&&Array.isArray(eventResponse.data)?eventResponse.data:[]).map(e=>[String(e.seasonId),e]));
-    if(eventResponse.error)publicLoadErrors.push('All-Star events: '+eventResponse.error.message);
-    // Ignore stale responses after a login/logout transition or newer poll.
-    if (token !== refreshToken.current) return;
-    setSeasons(rawSeasons.map(s=>({...s,
-      allstarEvent:events.get(String(s.id))||null,
-      preseasonResults:bySeason.get(s.id)||[],
-      preseasonReports:releasedBySeason.get(String(s.id))||[],
-    })));
-    setError(publicLoadErrors.join(' '));
-    // Secure, commissioner-only roster. No account identities enter the public
-    // season response; the server verifies current commissioner access.
-    const targetSeason = selected || (r.data || [])[0]?.id;
-    if(targetSeason){
-      const awardResponse=await reader.rpc('ssl_potw_read',{target_season:targetSeason});
-      if(token!==refreshToken.current)return;
-      setPotw(!awardResponse.error&&awardResponse.data?awardResponse.data:{rounds:[],cabinet:[]});
-    }else setPotw({rounds:[],cabinet:[]});
-    if (access.signedIn && access.role === "commissioner" && targetSeason) {
-      const staged=await supabase.rpc('ssl_preseason_report_action',{
-        target_season:targetSeason,target_match:null,operation:'list'});
-      setPreseasonPrivateReports(!staged.error&&Array.isArray(staged.data)?staged.data:[]);
-      const v = await supabase.rpc("ssl_commissioner_ballot_voters", {target_season: targetSeason});
-      if (v.error) {
-        setBallotVoters(null);
-        setBallotVotersError(v.error.message);
-      } else {
-        setBallotVoters(v.data || {});
-        setBallotVotersError("");
-      }
-    } else {
-      setPreseasonPrivateReports([]);
-      setBallotVoters(null);
-      setBallotVotersError("");
-    }
-    if (
-      access.signedIn && ["gm", "commissioner"].includes(access.role) &&
-      (selected || (r.data || [])[0]?.id)
-    ) {
-      const m = await supabase.rpc("ssl_inbox", {
-        season: selected || (r.data || [])[0].id,
-      });
-      if (m.error) setError(m.error.message);
-      else setInbox(m.data || []);
-    } else setInbox([]);
-  }
+        // Render the core schedule, standings and scores immediately.
+        // Keep prior PUBLIC auxiliary data until its independent refresh.
+        setSeasons(prev=>mergeLeagueSnapshot(prev,rawSeasons));
+        setError('');
+        const fallback={data:[],error:null};
+        const safe=async fn=>{try{return await fn()}catch(e){return {error:{message:e.message||'Request failed'}}}};
+        const publicErrors=[];
+        const publicTask=(async()=>{
+          const [tournament,reports,eventResponse]=await Promise.all([
+            ids.length?safe(()=>reader.from('ssl_preseason_results')
+              .select('season_id,match_key,team_a,team_b,score_a,score_b,recorded_at').in('season_id',ids)):fallback,
+            ids.length?safe(()=>reader.rpc('ssl_preseason_published_reports',{target_season:null})):fallback,
+            safe(()=>reader.rpc('ssl_allstar_events')),
+          ]);
+          if(!current())return;
+          const aux={};
+          if(tournament.error)publicErrors.push('Preseason bracket: '+tournament.error.message);
+          else{
+            const map=new Map(ids.map(id=>[String(id),[]]));
+            for(const row of tournament.data||[])map.get(String(row.season_id))?.push(row);
+            aux.preseasonResults=map;
+          }
+          if(reports.error)publicErrors.push('Released preseason box scores: '+reports.error.message);
+          else{
+            const map=new Map(ids.map(id=>[String(id),[]]));
+            for(const row of Array.isArray(reports.data)?reports.data:[]){
+              if(row.compact?.players)map.get(String(row.seasonId))?.push(row.compact);
+            }
+            aux.preseasonReports=map;
+          }
+          if(eventResponse.error)publicErrors.push('All-Star events: '+eventResponse.error.message);
+          else{
+            const map=new Map(ids.map(id=>[String(id),null]));
+            for(const event of Array.isArray(eventResponse.data)?eventResponse.data:[])map.set(String(event.seasonId),event);
+            aux.allstarEvent=map;
+          }
+          setSeasons(prev=>mergeLeagueSnapshot(prev,rawSeasons,aux));
+        })();
+        const awardsTask=(async()=>{
+          const response=targetSeason?await safe(()=>reader.rpc('ssl_potw_read',{target_season:targetSeason})):fallback;
+          if(current()&&!response.error)setPotw(prev=>keepIfEqual(prev,targetSeason&&response.data?response.data:{rounds:[],cabinet:[]}));
+        })();
+        const privateTask=(async()=>{
+          if(!(access.signedIn&&access.role==="commissioner"&&targetSeason)){
+            if(current()){setPreseasonPrivateReports(prev=>keepIfEqual(prev,[]));setBallotVoters(null);setBallotVotersError('');}
+            return;
+          }
+          const [staged,v]=await Promise.all([
+            safe(()=>supabase.rpc('ssl_preseason_report_action',{target_season:targetSeason,target_match:null,operation:'list'})),
+            safe(()=>supabase.rpc("ssl_commissioner_ballot_voters",{target_season:targetSeason})),
+          ]);
+          if(!current())return;
+          setPreseasonPrivateReports(prev=>keepIfEqual(prev,!staged.error&&Array.isArray(staged.data)?staged.data:[]));
+          setBallotVoters(prev=>keepIfEqual(prev,v.error?null:v.data||{}));
+          setBallotVotersError(v.error?v.error.message:'');
+        })();
+        const inboxTask=(async()=>{
+          if(!(access.signedIn&&["gm","commissioner"].includes(access.role)&&targetSeason)){
+            if(current())setInbox(prev=>keepIfEqual(prev,[]));
+            return;
+          }
+          const m=await safe(()=>supabase.rpc("ssl_inbox",{season:targetSeason}));
+          if(!current())return;
+          if(m.error)publicErrors.push(m.error.message);
+          else setInbox(prev=>keepIfEqual(prev,m.data||[]));
+        })();
+        await Promise.all([publicTask,awardsTask,privateTask,inboxTask]);
+        if(current())setError(publicErrors.join(' '));
+      }catch(e){if(current())setError(e.message||'Unable to refresh league data');}
+    };
+    const promise=run().finally(()=>{if(flight.current?.token===token)flight.current=null;});
+    flight.current={token,promise};
+    return promise;
+  },[supabase,publicSupabase,access.signedIn,access.role,access.slot,selected]);
   useEffect(() => {
     refresh();
-    const t = setInterval(refresh, 8000);
-    return () => { clearInterval(t); refreshToken.current++; };
-  }, [supabase, publicSupabase, access.signedIn, access.role, access.slot, selected]);
+    const poll=()=>{if(document.visibilityState!=='hidden')refresh();};
+    const t=setInterval(poll,8000);
+    document.addEventListener('visibilitychange',poll);
+    return () => {clearInterval(t);document.removeEventListener('visibilitychange',poll);refreshToken.current++;flight.current=null;};
+  }, [refresh]);
   useEffect(() => {
     const t = setInterval(() => setNow(Date.now() + serverOffsetMs.current), 1000);
     return () => clearInterval(t);
@@ -245,7 +246,7 @@ export function useSeasonLeague(supabase, access, publicSupabase = null) {
       });
       if (r.error) throw r.error;
       if (operation === "create") setSelected(r.data.id);
-      await refresh();
+      await refresh({force:true});
       setNotice(
         operation === "result"
           ? "Project Rio report saved PRIVATELY. Lineups locked. Preview the saved box score, then choose RELEASE RESULTS PUBLICLY when ready."
@@ -269,7 +270,7 @@ export function useSeasonLeague(supabase, access, publicSupabase = null) {
       const r=await supabase.rpc('ssl_preseason_report_action',{
         target_season:season.id,target_match:matchKey,operation:'save',game_report:report});
       if(r.error)throw r.error;
-      await refresh();setNotice('Preseason Project Rio report saved privately. The bracket and public statistics have NOT changed.');
+      await refresh({force:true});setNotice('Preseason Project Rio report saved privately. The bracket and public statistics have NOT changed.');
       return true;
     }catch(e){setError(e.message);return false;}finally{setBusy(false);}
   }
@@ -280,7 +281,7 @@ export function useSeasonLeague(supabase, access, publicSupabase = null) {
       const r=await supabase.rpc('ssl_preseason_report_action',{
         target_season:season.id,target_match:matchKey,operation:'release'});
       if(r.error)throw r.error;
-      await refresh();setNotice('Preseason game RELEASED. The bracket and player/team preseason stats are now public.');
+      await refresh({force:true});setNotice('Preseason game RELEASED. The bracket and player/team preseason stats are now public.');
       return true;
     }catch(e){setError(e.message);return false;}finally{setBusy(false);}
   }
@@ -292,7 +293,7 @@ export function useSeasonLeague(supabase, access, publicSupabase = null) {
         target_season:season.id,target_match:matchKey,a_score:scoreA,b_score:scoreB
       });
       if(r.error)throw r.error;
-      await refresh();setNotice('Preseason tournament result saved. The bracket has been reseeded.');
+      await refresh({force:true});setNotice('Preseason tournament result saved. The bracket has been reseeded.');
       return true;
     }catch(e){setError(e.message);return false;}finally{setBusy(false);}
   }
@@ -302,7 +303,7 @@ export function useSeasonLeague(supabase, access, publicSupabase = null) {
     try{
       const r=await supabase.rpc('ssl_preseason_clear',{target_season:season.id,target_match:matchKey});
       if(r.error)throw r.error;
-      await refresh();setNotice('Preseason result cleared.');
+      await refresh({force:true});setNotice('Preseason result cleared.');
       return true;
     }catch(e){setError(e.message);return false;}finally{setBusy(false);}
   }
